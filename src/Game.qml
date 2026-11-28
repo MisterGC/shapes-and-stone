@@ -194,7 +194,8 @@ ClayWorld2d {
     property int fightersNear: 0
     property real fightIntensity: 0
     // The room's lead in this knight's duel (Balance.duel): within reach
-    // and after a knight - not patrolling, not halted - from its
+    // and after a knight - not patrolling, not halted, not watching its
+    // room's other enemies fight (Balance.lead.watch) - from its
     // replicated lead and aiState, so a joined knight hears its own duel;
     // null when there is none
     property var duelLead: null
@@ -229,7 +230,8 @@ ClayWorld2d {
                 if (!e || e.destroyed) continue
                 if (Math.hypot(e.xWu - player.xWu, e.yWu - player.yWu) > cfg.reach) continue
                 if (cfg.engaged.indexOf(e.aiState) >= 0) near++
-                if (e.lead && !lead && e.aiState !== "patrol" && e.aiState !== "idle") lead = e
+                if (e.lead && !lead && e.aiState !== "patrol" && e.aiState !== "idle"
+                        && e.aiState !== "watch") lead = e
             }
         }
         fightersNear = near
@@ -7001,6 +7003,35 @@ ClayWorld2d {
             session.spawnEnemy(props)
     }
 
+    // The room of rooms that cell (gx, gy) lies in, its index; -1 for a
+    // cell in none, a corridor's
+    function roomIndexAt(gx, gy) {
+        for (let i = 0; i < rooms.length; i++) {
+            let r = rooms[i]
+            if (gx >= r.x && gx < r.x + r.w && gy >= r.y && gy < r.y + r.h) return i
+        }
+        return -1
+    }
+    // The room an enemy spawned with these props stands in: the cell of
+    // its centre's
+    function _spawnRoom(props) {
+        let w = props.widthWu !== undefined ? props.widthWu : 0.8
+        let h = props.heightWu !== undefined ? props.heightWu : 0.8
+        return roomIndexAt(Math.floor((props.xWu + w / 2) / cellSize),
+                           Math.floor((props.yWu - h / 2) / cellSize))
+    }
+    // The other enemies of enemy e's room still standing (Balance.lead
+    // .watch, issue #366): spawned in it with the dungeon or the fight
+    // room, not out of a spawn hole, and no room's lead
+    function roomFellows(e) {
+        if (!e || e.roomIndex < 0) return 0
+        let n = 0
+        for (let o of enemies)
+            if (o && o !== e && o.destroyed === false && o.roomIndex === e.roomIndex && !o.lead && o.fromHole === "")
+                n++
+        return n
+    }
+
     // An enemy item from what it is (props: where it stands, its stats,
     // tier and type); objectId is its replicated object in a session
     function _makeEnemy(props, objectId) {
@@ -7008,6 +7039,7 @@ ClayWorld2d {
         if (objectId !== "" && _enemyById[objectId]) return _enemyById[objectId]
         let remote = objectId !== "" && !session.isHost
         let enemy = enemyComponent.createObject(world.room, Object.assign({}, props, {
+            roomIndex: _spawnRoom(props),
             objectId: objectId,
             network: objectId !== "" ? session.network : null,
             remote: remote,

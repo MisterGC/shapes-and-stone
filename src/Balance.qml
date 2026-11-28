@@ -904,7 +904,19 @@ QtObject {
     // It shows word in color over the lead, its number in color, and
     // plays the shield's clang pitch semitones up at volume. A parry in
     // the same swing is a parry. Weak and normal enemies and the Hollow
-    // Warden (issue #368) give none
+    // Warden (issue #368) give none.
+    // A lead watches first (issue #366): one that spots the knight while
+    // another enemy of its room still stands - one the dungeon or the
+    // fight room put there, not one out of a spawn hole - stands back and
+    // watches. It neither comes for the knight nor strikes, a ranged one
+    // holds its fire; it faces the knight and backs away at its patrol
+    // speed from one within watch.keep wu. It counts as after no knight for
+    // the music. When the last of them falls it steps forward with its
+    // growl (Balance.duel), and the song moves to its duel part. A blow
+    // that lands on it - a shot or a metal ball a shield sent back
+    // among them - wakes it at once, the others still standing; nothing
+    // else does. Once woken it watches no more. A lead alone in its room
+    // goes for the knight at once, and the Hollow Warden never watches
     readonly property var lead: ({
         parryStart: 9,
         parryRest: 36,
@@ -938,6 +950,7 @@ QtObject {
             pitch: 7,
             volume: 0.55
         },
+        watch: { keep: 4.5 },
         riposte: {
             frames: 18,
             upkeepBeats: 2.5,
