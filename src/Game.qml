@@ -10070,11 +10070,13 @@ ClayWorld2d {
     // (Balance.pacing): fodder only, and a room's lead alone, a grunt;
     // "guardianduel" the same with a guardian lead (Balance.pacing
     // .guardianDuel), "spitterduel" with a spitter lead (.spitterDuel),
-    // "ballduel" with a slinger lead (.ballDuel, issue #322)
+    // "ballduel" with a slinger lead (.ballDuel, issue #322), "watchduel"
+    // with a grunt lead that watches its fodder fight first (.watchDuel,
+    // issue #366)
     // "boss" is the fight room with the Hollow Warden alone (Balance.pacing
     // .boss), "bossroom" the dungeon at the boss depth's danger with the
     // knight at the Warden's door (Balance.boss)
-    function scenarios() { return ["dungeon", "village", "fight", "flow", "duel", "guardianduel", "spitterduel", "ballduel", "boss", "bossroom", "features", "deep"] }
+    function scenarios() { return ["dungeon", "village", "fight", "flow", "duel", "guardianduel", "spitterduel", "ballduel", "watchduel", "boss", "bossroom", "features", "deep"] }
     // atDanger (0 when left out) is the danger the dungeon, the village or
     // the fight room is at: its depth and, after the point, its position
     // in the depth's range, e.g. applyScenario("dungeon", 4.8) through eval
@@ -10117,6 +10119,8 @@ ClayWorld2d {
             enterFightRoom(Balance.pacing.spitterDuel)
         else if (name === "ballduel")
             enterFightRoom(Balance.pacing.ballDuel)
+        else if (name === "watchduel")
+            enterFightRoom(Balance.pacing.watchDuel)
         else if (name === "bossroom") {
             generateDungeon()
             toBossDoor()

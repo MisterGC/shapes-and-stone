@@ -734,6 +734,20 @@ QtObject {
         ballDuel: [
             { dx: 0, dy: 4, tier: 2, type: "slinger" }
         ],
+        // watchDuel: a grunt lead at the far side and fodder in front of
+        // it, which it watches fight (lead.watch, issue #366). The shield
+        // pilot plays it at every depth: it holds the shield through the
+        // lead's strings and ripostes, steps out of a crushing blow's
+        // reach, times no perfect block and no parry; --check fails a fight
+        // in which the lead does not watch until its fodder is down, step
+        // forward with its growl and the duel song, and fall while the
+        // knight stands
+        watchDuel: [
+            { dx: 4, dy: -2, tier: 0, type: "grunt" },
+            { dx: -4, dy: -2, tier: 0, type: "grunt" },
+            { dx: 0, dy: -4, tier: 1, type: "grunt" },
+            { dx: 0, dy: 5, tier: 2, type: "grunt" }
+        ],
         // The person (issue #315): a fourth pilot, "person", plays as
         // "skilled" does with a person's reaction and misses. It answers
         // an attack, a shot or a zone of the Warden's no sooner than
