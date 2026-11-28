@@ -1256,7 +1256,8 @@ def check_duel_sound(r, tag):
 
 def check_watch(results, step=1 / 60):
     """(ok, line)s for the watch duel (issue #366), each fight of the shield
-    pilot's: the lead watched from the start and neither engaged nor was
+    pilot's: it plays at the standard duel pace (issue #362); the lead
+    watched from the start and neither engaged nor was
     hit before it stepped forward, which it did within a think of its last
     fodder's fall and not before; it growled once, as it did; the song's
     state is its duel part from then to its fall (check_duel_sound); and
@@ -1268,6 +1269,8 @@ def check_watch(results, step=1 / 60):
         if r["room"] != WATCH or r["answer"] != SHIELD:
             continue
         tag = f"watchduel depth {r['depth']} shield"
+        out.append((r.get("duelPace") is not None and r.get("duelPace") == r.get("standardPace"),
+                    f"{tag}: plays at the standard duel pace, {r.get('standardPace')} ({r.get('duelPace')})"))
         leads = [e for e in r["enemies"] if e.get("lead")]
         fodder = [e for e in r["enemies"] if not e.get("lead")]
         if len(leads) != 1 or not fodder:

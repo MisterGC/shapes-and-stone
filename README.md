@@ -2888,7 +2888,8 @@ slung by hand across the room (`Sandbox.tryBall`) bounces off its walls
 `ball.bounces` times, each where the mirror path off the walls puts it,
 and falls at the next wall. The watch duel plays the `shield` pilot at
 each depth and no other, banded by no table; `--check` tests it instead
-(issue #366): the lead watches from the start, steps forward within a
+(issue #366): it plays at the standard duel pace, the lead watches from
+the start, steps forward within a
 think of its last fodder's fall and not before, no blow on it before,
 growls once as it does, the song's state is its duel part from then to
 its fall, and it falls while the knight stands, the pilot with held
