@@ -15,7 +15,7 @@
 // (Enemy.leadShare, issue #364), its stance worn, not opened - and a
 // bolt into a stance worn to the last wear leaves it unbroken, which the
 // sword's next blow breaks. In the boss scenario the same for the Warden,
-// with its own chip and wear (Balance.lead.warden, issue #368).
+// with a lead's shares and wear (issue #368).
 // In a session, a host and a joiner joined over LAN in one process: the
 // joiner's bolt flies through the host's knight to an enemy the host runs
 // - it flies on the host's screen too, the host's enemy loses the bolt's
@@ -258,7 +258,7 @@ Window {
         check(!!r.end && r.end.enemy === lead && hp - lead.hp === want,
               what + " takes it on its stance: its share of it, " + lead.leadShare() + ", " + want + " (HP " + hp
               + " -> " + lead.hp + ")")
-        let wear = (lead.boss ? Balance.lead.warden : Balance.lead).wear
+        let wear = Balance.lead.wear
         let worn = Math.round((0.6 - wear) * 20) / 20
         check(!lead.opening && opened === 0 && Math.abs(lead.stance - worn) < 1e-6 && lead.aiState !== "stagger",
               "it wears the stance as a blow does and does not open it (stance 0.6 -> " + lead.stance

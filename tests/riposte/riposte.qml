@@ -31,9 +31,11 @@
 //   stopped by the held shield (Game.shotLanded, ballLanded): a swing in
 //   it lands whole;
 // - against a normal grunt nothing changes: a swing right after its
-//   blocked lunge lands as any swing, no riposte, no mana back; the Hollow
-//   Warden gives no riposte either (issue #368): a swing right after a
-//   block takes lead.warden.chip.
+//   blocked lunge lands as any swing, no riposte, no mana back;
+// - the Hollow Warden gives one as any lead (issue #368): a swing begun on
+//   its window's last step after a held block lands whole, gives the
+//   block's mana back and shows the word, one a step later takes the
+//   guard's share.
 // Prints one PASS or FAIL line per check and exits with the number of
 // failures.
 //
@@ -545,32 +547,19 @@ Window {
               + "), no word, no ring")
     }
 
-    // The Warden gives no riposte (issue #368)
+    // The Warden gives a riposte as any lead (issue #368)
     function checkWarden(w) {
-        let lw = Balance.lead.warden
-        let p = game.player
+        let rp = Balance.lead.riposte
         w.dormant = false
-        setUp(w, "chase")
-        w.xWu = p.xWu + 1.0
-        w.yWu = p.yWu + w.bulk
-        knightReady(w)
-        let ripostes0 = game.fightRecord.ripostes
-        p.mana = 30
-        p.isBlocking = true
-        p.payBlock()
-        p.riposteOpen(w)
-        p.lowerShield()
-        let mana = p.mana
-        let hp0 = w.hp
-        Clayground.physicsStep(2)
-        p.attack()
-        let n = 0
-        while (w.hp === hp0 && n < 60) { Clayground.physicsStep(1); n++ }
-        let want = Math.max(Balance.minDamage, Math.round(base(w) * lw.chip))
-        check(!w.riposteable && hp0 - w.hp === want && game.fightRecord.ripostes === ripostes0
-              && near(p.mana, mana, 1e-6),
-              "the Warden gives no riposte: a swing right after a block takes its chip, " + (hp0 - w.hp)
-              + " HP (" + want + "), no mana back (" + r3(p.mana) + ")")
+        let r = blockThenSwing(w, {delay: w.riposteFrames, mana: 30})
+        check(w.riposteable && r.blocked === 1 && r.ripostes === 1 && r.lost === base(w)
+              && near(r.afterSwing, r.raisedMana, 1e-6) && r.words.join() === rp.word,
+              "the Warden gives a riposte: a swing on the window's last step (" + w.riposteFrames
+              + ") after a held block lands whole, " + r.lost + " HP (" + base(w) + "), mana back to "
+              + r3(r.afterSwing) + " (" + r3(r.raisedMana) + "), it shows " + (r.words.join() || "no word"))
+        let late = blockThenSwing(w, {delay: w.riposteFrames + 1, mana: 30})
+        check(late.blocked === 1 && late.ripostes === 0 && late.lost === guard(w),
+              "one a step later is no riposte: " + late.lost + " HP (the guard's " + guard(w) + ")")
         w.halt()
     }
 

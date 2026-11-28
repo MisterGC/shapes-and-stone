@@ -38,8 +38,9 @@
 //   the knight walks round its shield - the lead turning it after the
 //   knight each step as its fight does - and stands where the shield
 //   stops no blow of its;
-// - locked on the Hollow Warden the knight keeps its full walk (issue
-//   #368 brings the Warden into the duel), and its circling is capped.
+// - locked on the Hollow Warden the knight walks focus.walk as on a lead
+//   (issue #368), and 2 wu off it circles at most focus.circle degrees a
+//   second.
 // A wall-clock wait in which the world stepped anyway is printed as a
 // note. Prints one PASS or FAIL line per check and exits with the number
 // of failures.
@@ -515,12 +516,13 @@ Window {
         stepN(2)
         below(w, 6)
         let m = walkKey(Qt.Key_S, 20, 0, -1)
-        check(p.lockedOn && !p.duelFocus && m.held && near(m.speed, p.maxSpeed, 0.05),
-              "locked on the Warden the knight keeps its full walk: " + r2(m.speed) + " wu/s, " + m.where)
-        below(w, 4)
+        check(p.lockedOn && p.duelFocus && m.held && near(m.speed, f.walk, 0.05),
+              "locked on the Warden the knight walks at the duel's pace: " + r2(m.speed) + " wu/s (" + f.walk
+              + ", " + r2(p.maxSpeed) + " unlocked), " + m.where)
+        below(w, 2)
         m = walkKey(Qt.Key_D, 60, 1, 0)
         check(m.held && near(m.turn, f.circle, 2),
-              "4 wu off the Warden it circles " + r2(m.turn) + " degrees a second, " + r2(m.speed) + " wu/s, "
+              "2 wu off the Warden it circles " + r2(m.turn) + " degrees a second, " + r2(m.speed) + " wu/s, "
               + m.where)
         p.lockTarget = null
     }

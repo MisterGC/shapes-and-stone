@@ -32,10 +32,11 @@
 // a lead shown from another screen (remote) looks the same; and only the
 // retreat logs its sound: the lead's growl at lead.retreat.pitch, a pair
 // of sample and pitch no other state of a lead plays.
-// Last the Hollow Warden in its boss fight keeps today's fight (issue
-// #368): after a string it recovers lead.recovery, no retreat, and a
-// knight that starts a charge in reach during one of its rests is struck
-// first. Prints one PASS or FAIL line per check and exits with the
+// Last the Hollow Warden in its boss fight retreats as a lead does (issue
+// #368): after a string it retreats for one beat of its own, steps back,
+// its rim takes lead.retreat.color and its stone darkens, and goes for
+// the knight after it; a knight that starts a charge in reach during one
+// of its rests is not struck first, the rest stands its beat. Prints one PASS or FAIL line per check and exits with the
 // number of failures.
 //
 //   QT_QPA_PLATFORM=offscreen qml -I <build>/bin/qml tests/retreat/retreat.qml
@@ -437,7 +438,7 @@ Window {
               + "); facing the knight outside it the same blow is blocked (" + gd.outside + ")")
     }
 
-    // The Warden keeps today's fight (issue #368)
+    // The Warden retreats as a lead does (issue #368)
     function checkWarden(w) {
         let p = game.player, l = Balance.lead
         let x = p.xWu, y = p.yWu
@@ -449,23 +450,39 @@ Window {
         w.target = p
         w.xWu = p.xWu + 1.5 + w.bulk
         w.yWu = p.yWu + w.bulk
+        let rim0 = String(w._wardenRim)
         w.beginString(0, false)
+        w._dirToTargetX = -1
+        w._dirToTargetY = 0
         w._endString()
-        let state = w.aiState, cooldown = w.attackCooldown
-        check(state === "recovery" && near(cooldown, l.recovery),
-              "the Warden after a string recovers " + r3(cooldown) + " s (lead.recovery " + l.recovery
-              + "), no retreat (" + state + ")")
+        let state = w.aiState, x0 = w.xWu
+        let rim = String(w._wardenRim)
+        let n = 0
+        while (w.aiState === "retreat" && n < 1200) {
+            hold(p, w, x, y, false)
+            Clayground.physicsStep(1)
+            n++
+        }
+        check(state === "retreat" && Qt.colorEqual(rim, l.retreat.color) && !Qt.colorEqual(rim, rim0)
+              && Math.abs(n - toSteps(w.beatLen)) <= 1 && w.xWu - x0 > l.retreat.back * 0.5
+              && w.aiState === "chase",
+              "the Warden after a string retreats (" + state + ") one beat of its own: " + n + " steps ("
+              + toSteps(w.beatLen) + " for " + r3(w.beatLen) + " s), steps back " + r3(w.xWu - x0) + " wu ("
+              + l.retreat.back + "), its rim " + rim + " (lead.retreat.color " + l.retreat.color + ", "
+              + rim0 + " outside it), and goes for the knight after it (" + w.aiState + ")")
         // One of its rests, the knight behind its shield, then a charge
         let i = l.strings.warden.findIndex(s => s.beats.indexOf(0) > 0)
+        w.xWu = p.xWu + 1.5 + w.bulk
+        w.yWu = p.yWu + w.bulk
         w.attackCooldown = 0
         w.beginString(i, false)
-        let n = 0
+        n = 0
         while (!(w._beat >= 0 && w._string[w._beat] === 0) && n < 1200) {
             hold(p, w, x, y, true)
             Clayground.physicsStep(1)
             n++
         }
-        let inRest = w.aiState === "recovery"
+        let inRest = w.aiState === "recovery", left = w._attackTimer
         hold(p, w, x, y, false)
         p.lowerShield()
         p.attackCooldown = 0
@@ -476,11 +493,10 @@ Window {
             Clayground.physicsStep(1)
             n++
         }
-        let wound = w.windUpLength
-        check(inRest && n < toSteps(w.beatLen) && near(wound, Balance.enemy.minTelegraph),
+        check(inRest && Math.abs(n - toSteps(left)) <= 1,
               "a knight that starts a charge in reach during the Warden's rest of \"" + l.strings.warden[i].name
-              + "\" is struck first: the rest is cut short after " + n + " steps (" + toSteps(w.beatLen)
-              + " a beat) and it winds up " + r3(wound) + " s (enemy.minTelegraph " + Balance.enemy.minTelegraph + ")")
+              + "\" is not struck first: the rest stands its beat, " + n + " steps (" + toSteps(left)
+              + " left of it)")
         p.dropSwing()
         w.halt()
     }

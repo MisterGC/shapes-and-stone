@@ -35,8 +35,9 @@
 // - the knight keeps its own timings: its walk, its shield's slowing,
 //   swing, cooldown, charge, dash and perfect-block window are the
 //   table's.
-// Last the Hollow Warden in its boss room keeps today's fight: factor 1,
-// its own beat and count-in, the table's speeds and windows (issue #368).
+// Last the Hollow Warden in its boss room plays at the pace as a lead
+// does (issue #368): its own beat and count-in times the factor over its
+// tempo, its walk divided by it, the knight's windows against it widened.
 // Prints one PASS or FAIL line per check and exits with the number of
 // failures.
 //
@@ -484,14 +485,18 @@ Window {
         }],
         [() => game.enemies.some(e => e.boss), () => {
             let w = game.enemies.find(e => e.boss), en = Balance.enemy, t = Balance.enemy.warden
-            let ok = w.lead && w.pace === 1 && near(w.beatLen, Balance.boss.beat / w.speedUp)
-                && near(w.countIn, Balance.boss.countIn) && near(w.windUpDuration, en.windUp)
-                && near(w.chaseSpeed, t.chaseSpeed) && w.parryFrames === en.parryFrames
-                && w.perfectFrames === Balance.knight.perfectBlockFrames && w.parryStart === Balance.lead.parryStart
-            check(ok, "at " + game.duelPace + " the Warden keeps today's fight: pace " + w.pace + ", a beat of "
-                  + r3(w.beatLen) + " s (boss.beat " + Balance.boss.beat + " over tempo " + r3(w.speedUp)
-                  + "), count-in " + w.countIn + " s, chase " + r3(w.chaseSpeed) + " wu/s, parry "
-                  + w.parryFrames + " and perfect " + w.perfectFrames + " steps")
+            let f = game.duelPaceFactor
+            let ok = w.lead && f > 1 && near(w.pace, f) && near(w.beatLen, Balance.boss.beat * f / w.speedUp)
+                && near(w.countIn, Balance.boss.countIn * f) && near(w.windUpDuration, en.windUp * f)
+                && near(w.chaseSpeed, t.chaseSpeed / f) && w.parryFrames === Math.round(en.parryFrames * f)
+                && w.perfectFrames === Math.round(Balance.knight.perfectBlockFrames * f)
+                && w.parryStart === Math.round(Balance.lead.parryStart * f)
+                && w.riposteFrames === Math.round(Balance.lead.riposte.frames * f)
+            check(ok, "at " + game.duelPace + " the Warden plays at the duel pace: pace " + w.pace + " (" + f
+                  + "), a beat of " + r3(w.beatLen) + " s (boss.beat " + Balance.boss.beat + " times " + f
+                  + " over tempo " + r3(w.speedUp) + "), count-in " + r3(w.countIn) + " s (boss.countIn "
+                  + Balance.boss.countIn + "), chase " + r3(w.chaseSpeed) + " wu/s (" + t.chaseSpeed + "), parry "
+                  + w.parryFrames + ", perfect " + w.perfectFrames + " and riposte " + w.riposteFrames + " steps")
             console.log("[Pace]", failures === 0 ? "all checks pass" : failures + " checks fail")
         }],
         [300, () => { game.destroy(); Qt.exit(failures) }]

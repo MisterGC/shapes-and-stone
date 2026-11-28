@@ -9,8 +9,8 @@
 // dungeon at depth 2, the bench steps the world one physics step at a time:
 // the knight walks into the room, which shuts - the ways in and the shaft -,
 // the Warden wakes, its banner and HP bar show and its song plays part one.
-// A string of its begins with its own count-in, boss.countIn over its
-// speed-up, in either phase (issue #330).
+// A string of its begins with its own count-in, boss.countIn times the
+// duel pace over its speed-up, in either phase (issue #330, #368).
 // At Balance.boss.phaseAt of its HP its phase 2 begins: its adds come, it
 // plays phase2Tempo times faster, the light turns and the song plays part
 // two; a zone opens under the knight, warns, and hurts it through a raised
@@ -184,7 +184,7 @@ Window {
             let hp = game.wardenHp(n, 1, game.danger), tempo = game.wardenTempo(n)
             let b = Balance.boss
             check(w.maxHp === hp && w.hp === hp && Math.abs(w.tempo - tempo) < 1e-9
-                  && Math.abs(w.beatLen - b.beat / tempo) < 1e-9
+                  && Math.abs(w.beatLen - b.beat * game.duelPaceFactor / tempo) < 1e-9
                   && Math.abs(hp - Math.round(b.hp * (1 + n * b.hpGrow) * (1 + Math.min(game.danger, b.depthUpTo) * Balance.depth.hp))) <= 0,
                   "depth " + d + ": appearance " + n + ", HP " + w.maxHp + " (table " + hp + "), tempo "
                   + r1(w.tempo * 100) / 100 + " (table " + tempo + "), a beat of " + r1(w.beatLen * 100) / 100 + " s")
@@ -230,7 +230,7 @@ Window {
         w.target = {xWu: w.aimXWu + 1, yWu: w.aimYWu}
         w.beginString(i, false)
         let r = {state: w.aiState, wound: w._attackTimer, name: w.stringName,
-                 want: Math.max(Balance.enemy.minTelegraph, Balance.boss.countIn / w.speedUp)}
+                 want: Math.max(Balance.enemy.minTelegraph, Balance.boss.countIn * game.duelPaceFactor / w.speedUp)}
         w.halt()
         w.halted = false
         return r
@@ -238,7 +238,7 @@ Window {
     function countInLine(c, phase) {
         return "in its phase " + phase + " a string (" + c.name + ") begins with its own count-in: "
             + Math.round(c.wound * 1000) / 1000 + " s wound up (boss.countIn " + Balance.boss.countIn
-            + " over its speed-up, " + Math.round(c.want * 1000) / 1000 + " s; enemy.windUp "
+            + " times the pace " + game.duelPaceFactor + " over its speed-up, " + Math.round(c.want * 1000) / 1000 + " s; enemy.windUp "
             + Balance.enemy.windUp + ")"
     }
 
@@ -332,13 +332,14 @@ Window {
         check(w.phase === 2 && f.phase === 2 && adds.length === b.adds,
               "at " + b.phaseAt * 100 + " % HP its phase 2 begins: " + adds.length + " weak grunts come ("
               + b.adds + " by the table)")
-        check(Math.abs(w.beatLen - b.beat / (w.tempo * b.phase2Tempo)) < 1e-9 && game.bossLit
+        check(Math.abs(w.beatLen - b.beat * game.duelPaceFactor / (w.tempo * b.phase2Tempo)) < 1e-9 && game.bossLit
               && game.bossSongPlayer().state === "two",
               "it plays " + b.phase2Tempo + " times faster (a beat of " + r1(w.beatLen * 100) / 100
               + " s), the light turns and the song plays part two")
         let c2 = countIn(w)
         check(c2.state === "telegraph" && Math.abs(c2.wound - c2.want) < 1e-6
-              && Math.abs(c2.want - Balance.boss.countIn / (w.tempo * b.phase2Tempo)) < 1e-9, countInLine(c2, 2))
+              && Math.abs(c2.want - Balance.boss.countIn * game.duelPaceFactor / (w.tempo * b.phase2Tempo)) < 1e-9,
+              countInLine(c2, 2))
         let core = null
         for (let it of [w].concat(game.glowParent().children))
             if (it.objectName === "wardenCore") core = it

@@ -76,10 +76,10 @@ Window {
         if (tier === 2) base = Math.round(base * Balance.enemy[type].leadHp)
         return Math.round(base * (1 + game.danger * Balance.depth.hp))
     }
-    // A room's lead but the Warden plays at the game's duel pace
-    // (Balance.pace, issue #361): its wind-ups that many times as long, its
-    // walk that many times slower; every other enemy at 1
-    function paceOf(e) { return e.lead && e.enemyType !== "warden" ? game.duelPaceFactor : 1 }
+    // A room's lead, the Warden too (issue #368), plays at the game's duel
+    // pace (Balance.pace, issue #361): its wind-ups that many times as
+    // long, its walk that many times slower; every other enemy at 1
+    function paceOf(e) { return e.lead ? game.duelPaceFactor : 1 }
     function checkEnemy(e) {
         let t = Balance.enemy[e.enemyType]
         let hp = hpOf(e.enemyType, e.tier)
