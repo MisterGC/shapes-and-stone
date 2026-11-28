@@ -63,6 +63,7 @@ QUICK = [
     ("retreat", "retreat/retreat.qml", []),
     ("shares", "shares/shares.qml", []),
     ("riposte", "riposte/riposte.qml", []),
+    ("watch", "watch/watch.qml", []),
     ("boss", "boss/boss.qml", []),
     ("clock", "clock/clock.qml", []),
     ("hitstop", "hitstop/hitstop.qml", []),
