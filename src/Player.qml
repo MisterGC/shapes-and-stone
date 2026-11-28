@@ -319,6 +319,32 @@ PhysicsItem {
     property real _knockVx: 0
     property real _knockVy: 0
 
+    // The target lock is focus (Balance.focus, issue #367): locked on a
+    // room's lead, not the Warden, the knight walks at the duel's pace
+    readonly property bool duelFocus: lockedOn && lockTarget.lead === true && lockTarget.boss !== true
+    // The knight's velocity walking at spd wu a second along (moveX,
+    // moveY), y down as on screen: locked on a lead at most focus.walk,
+    // and for every lock circling its target at most focus.circle degrees
+    // a second - the share across the line to it cut, the share along it
+    // kept
+    function walkVelocity(spd) {
+        if (duelFocus) spd = Math.min(spd, Balance.focus.walk)
+        let vx = moveX * spd, vy = moveY * spd
+        if (!lockedOn) return Qt.point(vx, vy)
+        let dx = lockTarget.centreXWu - (xWu + widthWu / 2)
+        let dy = (yWu - heightWu / 2) - lockTarget.centreYWu
+        let r = Math.sqrt(dx * dx + dy * dy)
+        if (r < 1e-3) return Qt.point(vx, vy)
+        let ux = dx / r, uy = dy / r
+        let along = vx * ux + vy * uy
+        let tx = vx - along * ux, ty = vy - along * uy
+        let across = Math.sqrt(tx * tx + ty * ty)
+        let most = r * Balance.focus.circle * Math.PI / 180
+        if (across <= most) return Qt.point(vx, vy)
+        let k = most / across
+        return Qt.point(along * ux + tx * k, along * uy + ty * k)
+    }
+
     // Footsteps (Balance.steps): a beat that runs while the knight really
     // walks, dt seconds a physics step; standing, held by a wall, dashing,
     // thrown back or down it waits half a beat before the first step
@@ -421,13 +447,11 @@ PhysicsItem {
                 player.body.linearVelocity = Qt.point(_knockVx * k, -_knockVy * k)
                 _knockT = _knockT - dt < 1e-6 ? 0 : _knockT - dt
             } else if (isBlocking) {
-                let spd = maxSpeed * blockSpeedMultiplier
-                player.body.linearVelocity = Qt.point(moveX * spd, moveY * spd)
+                player.body.linearVelocity = walkVelocity(maxSpeed * blockSpeedMultiplier)
             } else if (isCharging) {
-                let spd = maxSpeed * Balance.knight.chargeSpeed
-                player.body.linearVelocity = Qt.point(moveX * spd, moveY * spd)
+                player.body.linearVelocity = walkVelocity(maxSpeed * Balance.knight.chargeSpeed)
             } else {
-                player.body.linearVelocity = Qt.point(moveX * maxSpeed, moveY * maxSpeed)
+                player.body.linearVelocity = walkVelocity(maxSpeed)
             }
             if (isAttacking) {
                 hitEnemiesInArc()

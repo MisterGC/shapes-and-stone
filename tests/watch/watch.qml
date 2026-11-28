@@ -28,8 +28,8 @@
 //   host's lead in a dungeon room with other enemies watches on both
 //   screens - the joiner shows the host's watch, no growl, no duel song -,
 //   and when the host's last fodder of that room falls both screens show
-//   it step forward, each growls once, and each song moves to its duel
-//   part.
+//   it step forward, each growls once, each song moves to its duel part,
+//   and each knight, locked on nothing, locks on it by itself (issue #367).
 // Prints one PASS or FAIL line per check and exits with the number of
 // failures.
 //
@@ -449,6 +449,10 @@ Window {
                   + "growls once and plays the duel song (host " + l.aiState + ", joiner " + j.aiState
                   + ", growls " + growls(host) + "/" + growls(joiner) + ", duel " + host.duelEngaged + "/"
                   + joiner.duelEngaged + ")")
+            check(host.player.lockTarget === l && joiner.player.lockTarget === j
+                  && host.player.duelFocus && joiner.player.duelFocus,
+                  "each knight, locked on nothing, locks on it by itself, on its own screen (host "
+                  + host.player.lockedOn + ", joiner " + joiner.player.lockedOn + ")")
             hostNet.leave()
             joinNet.leave()
         }],

@@ -2304,6 +2304,17 @@ ClayWorld2d {
         player.lockTarget = _pickLockTarget()
         lockCandidate = null
     }
+    // A watching lead stepped forward (Enemy, Balance.lead.watch): the
+    // knight, locked on nothing, standing and within lockBreak wu of it,
+    // locks on it (Balance.focus, issue #367); the lock's key lets go
+    function leadSteppedForward(e) {
+        if (!player || player.lockedOn || player.fallen || screen !== "game") return
+        let dx = e.centreXWu - (player.xWu + player.widthWu / 2)
+        let dy = e.centreYWu - (player.yWu - player.heightWu / 2)
+        if (dx * dx + dy * dy > lockBreak * lockBreak) return
+        player.lockTarget = e
+        lockCandidate = null
+    }
     // The enemy F would lock on now, shown faintly (Enemy.lockPreview)
     property var lockCandidate: null
     Timer {

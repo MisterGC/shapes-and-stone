@@ -1101,10 +1101,15 @@ PhysicsItem {
         // the hunt, on every screen (Balance.duel); one that watched
         // (Balance.lead.watch) as it steps forward, none as it begins to
         // watch
-        if (lead && (_wasState === "patrol" || _wasState === "watch") && aiState !== "patrol"
-                && aiState !== "idle" && aiState !== "watch"
+        let hunts = lead && aiState !== "patrol" && aiState !== "idle" && aiState !== "watch"
+        if (hunts && (_wasState === "patrol" || _wasState === "watch")
                 && gameWorld && gameWorld.playLeadGrowl)
             gameWorld.playLeadGrowl(xWu, yWu)
+        // A lead that watched steps forward - its fodder down or a blow
+        // woke it: the knight of every screen locked on nothing locks on
+        // it (Balance.focus, issue #367)
+        if (hunts && _wasState === "watch" && !destroyed && gameWorld && gameWorld.leadSteppedForward)
+            gameWorld.leadSteppedForward(enemy)
         _wasState = aiState
         // A wind-up starts the parry ring: its length where the AI runs, a
         // count of steps where it is shown

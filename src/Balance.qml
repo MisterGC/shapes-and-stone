@@ -1049,6 +1049,27 @@ QtObject {
         slowTime: 0.2
     })
 
+    // The target lock is focus (issue #367). Locked on a room's lead the
+    // knight walks at most walk wu a second, whatever its boots: its walk,
+    // its shield up and its charge each at the lower of walk and what they
+    // are without the lock (knight.moveSpeed, knight.blockSpeed,
+    // knight.chargeSpeed); its swing, shield, charge and dash keep their
+    // timing, and a dash or the lock let go is the way out at full speed.
+    // The Hollow Warden keeps today's walk for now (issue #368). For every
+    // lock, on any enemy, the knight circles its target at most circle
+    // degrees a second: the share of its walk across the line to the
+    // target is cut to that, centre to centre, the share along it stays,
+    // so close in it moves slower sideways and far out nothing changes.
+    // circle stays above a guardian lead's shield turn at the quickest
+    // pace (enemy.shieldTurnSpeed / 1.3, Swift, 92), so walking round its
+    // shield close in stays possible at every pace. A watching lead that steps forward (lead.watch) locks every knight
+    // within the lock's hold (Game.lockBreak) that is locked on nothing,
+    // on its own screen; the lock's key lets go of it as of any lock
+    readonly property var focus: ({
+        walk: 4.0,
+        circle: 100
+    })
+
     // The Hollow Warden (issue #274): every every-th dungeon - depth
     // every - 1, 2 * every - 1, ... - ends in a boss room, the room the
     // exit stairs' shaft leaves from, and it holds the Warden alone: no
