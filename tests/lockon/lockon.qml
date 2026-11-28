@@ -1,11 +1,14 @@
 // Lock-on bench - locked on an elite the knight moves at duel pace, and
 // circling is calm for every lock (issue #367, Balance.focus).
 //
-// Starts the fight room's duel (a grunt lead alone) paused
-// (Clayground.paused) and single-steps it (Clayground.physicsStep), the
-// lead halted in the room's middle, and measures the knight's walk - its
-// path a second - and its circling - the degrees a second it goes round
-// what it is locked on, centre to centre:
+// Starts the fight room's duels paused (Clayground.paused) and
+// single-steps them (Clayground.physicsStep), the enemy halted in the
+// room's middle, and measures the knight's walk - its path a second - and
+// its circling - the degrees a second it goes round what it is locked on,
+// centre to centre - on the physics clock. Each measure places the knight,
+// presses its key or moves the pad's stick, reads the controller's axes
+// back and steps, in one go: no wall-clock wait lies between placing the
+// knight and measuring it.
 // - F locks on the lead: walking away from it the knight goes
 //   focus.walk wu a second, also with the smith's last boots, which give
 //   it 9 without the lock; with its shield up it goes no faster than
@@ -14,8 +17,8 @@
 // - locked or not, its swing lasts as many steps, its charge is full after
 //   as many, its shield takes a blow perfectly from the step it rises, and
 //   its dash goes as far: their timing is today's;
-// - F again lets go, and from the physics step after the knight walks at its
-//   full speed;
+// - F again lets go, and from the physics step after the knight walks at
+//   its full speed;
 // - D held, locked on the lead 2 wu off, it circles at most focus.circle
 //   degrees a second (today 215); 8 wu off it walks focus.walk;
 // - the middle button locks on and lets go as F does;
@@ -26,13 +29,21 @@
 //   off at its full walk, as without the cap;
 // - in the watch duel (Balance.lead.watch) a knight locked on nothing
 //   locks on the lead as it steps forward, at duel pace, and F lets go as
-//   ever; one locked on a spawn hole's creature stays on it; one farther
+//   ever; a blow waking a watching lead locks on it too; one locked on a
+//   spawn hole's creature stays on it; one farther
 //   from the lead than the lock holds (Game.lockBreak) does not lock;
+// - at the Swift duel pace, the quickest, a guardian lead turns its shield
+//   at enemy.shieldTurnSpeed / 1.3 degrees a second, below focus.circle:
+//   locked on it 2 wu off, D held and W whenever it drifts past 2.1 wu,
+//   the knight walks round its shield - the lead turning it after the
+//   knight each step as its fight does - and stands where the shield
+//   stops no blow of its;
 // - locked on the Hollow Warden the knight walks focus.walk as on a lead
-//   (issue #368), and 2.2 wu off it circles at most focus.circle degrees
-//   a second.
-// Prints one PASS or FAIL line per check and exits with the number of
-// failures.
+//   (issue #368), and 2 wu off it circles at most focus.circle degrees a
+//   second.
+// A wall-clock wait in which the world stepped anyway is printed as a
+// note. Prints one PASS or FAIL line per check and exits with the number
+// of failures.
 //
 //   QT_QPA_PLATFORM=offscreen qml -I <build>/bin/qml tests/lockon/lockon.qml
 
@@ -58,10 +69,12 @@ Window {
         if (!ok) failures++
     }
 
+    // Keys go where a keyboard sends them, to the item with the focus: the
+    // game, for the press and for the release
     TestEvent { id: input }
     function press(key) { game.forceActiveFocus(); input.keyClick(key, Qt.NoModifier, -1) }
     function hold(key) { game.forceActiveFocus(); input.keyPress(key, Qt.NoModifier, -1) }
-    function release(key) { input.keyRelease(key, Qt.NoModifier, -1) }
+    function release(key) { game.forceActiveFocus(); input.keyRelease(key, Qt.NoModifier, -1) }
     function middle() {
         input.mousePress(game, 500, 300, Qt.MiddleButton, Qt.NoModifier, -1)
         input.mouseRelease(game, 500, 300, Qt.MiddleButton, Qt.NoModifier, -1)
@@ -105,12 +118,21 @@ Window {
     function put(o, x, y) { o.xWu = x - o.widthWu / 2; o.yWu = y + o.heightWu / 2 }
     function stepN(n) { for (let i = 0; i < n; i++) Clayground.physicsStep(1) }
     function dt() { return game.player.world.timeStep }
-    // The knight d wu below enemy e, centre to centre
-    function below(e, d) { let c = centre(e); put(game.player, c.x, c.y - d) }
+    function gap(a, b) { let p = centre(a), q = centre(b); return Math.hypot(p.x - q.x, p.y - q.y) }
+    function axes() { return "axes " + game.gameController.axisX + ", " + game.gameController.axisY }
+    // The knight d wu below enemy e, centre to centre, at rest
+    function below(e, d) {
+        let c = centre(e), p = game.player
+        put(p, c.x, c.y - d)
+        p.body.linearVelocity = Qt.point(0, 0)
+    }
     // n physics steps after one to set the velocity: the knight's path a
-    // second and the degrees a second it went round what it is locked on
+    // second and the degrees a second it went round what it is locked on,
+    // with where it was for the line
     function measure(n) {
         let p = game.player, t = p.lockTarget
+        let r0 = t ? gap(p, t) : 0
+        let at = centre(p)
         stepN(1)
         let prev = centre(p), path = 0, sweep = 0
         let angle = q => t ? Math.atan2(centre(t).y - q.y, centre(t).x - q.x) * 180 / Math.PI : 0
@@ -126,7 +148,20 @@ Window {
             a = b
             prev = c
         }
-        return { speed: path / (n * dt()), turn: Math.abs(sweep) / (n * dt()) }
+        let where = "from " + r2(at.x - game._fightRoomCx) + ", " + r2(at.y - game._fightRoomCy)
+            + " off the room's middle" + (t ? ", " + r2(r0) + " to " + r2(gap(p, t)) + " wu off its target" : "")
+        return { speed: path / (n * dt()), turn: Math.abs(sweep) / (n * dt()), where: where }
+    }
+    // key held for n measured steps, read back on the controller first
+    function walkKey(key, n, ax, ay) {
+        hold(key)
+        let held = game.gameController.axisX === ax && game.gameController.axisY === ay
+        let read = axes()
+        let m = measure(n)
+        release(key)
+        m.held = held
+        m.where += ", " + read
+        return m
     }
     // The knight's speed on the step after the next one, wu a second: the
     // velocity a step sets moves the knight on the step after it, as for
@@ -191,10 +226,10 @@ Window {
     }
 
     property var lead: null
-    property var lockedTimes: null
     property var gruntWeak: null
 
-    function checkDuelWalk() {
+    // ---- the duel room, a grunt lead halted in its middle ----
+    function checkDuel() {
         let p = game.player
         tough(p)
         lead = game.enemies.find(e => alive(e) && e.lead)
@@ -205,87 +240,81 @@ Window {
         press(Qt.Key_F)
         check(p.lockedOn && p.lockTarget === lead && p.duelFocus,
               "F locks on the lead (locked " + p.lockedOn + ", duel focus " + p.duelFocus + ")")
-        hold(Qt.Key_S)
-    }
-    function checkDuelSpeeds() {
-        let p = game.player
-        let m = measure(30)
-        check(near(m.speed, f.walk, 0.05),
-              "locked on the lead the knight walks away from it at " + r2(m.speed) + " wu/s (" + f.walk + ")")
+        below(lead, 4)
+        let m = walkKey(Qt.Key_S, 30, 0, -1)
+        check(m.held && near(m.speed, f.walk, 0.05),
+              "locked on the lead the knight walks away from it at " + r2(m.speed) + " wu/s (" + f.walk
+              + "), " + m.where)
         p.bootsLevel = 3
         below(lead, 4)
-        m = measure(30)
-        check(near(m.speed, f.walk, 0.05) && p.maxSpeed > 8.9,
-              "with the smith's last boots (" + p.maxSpeed + " wu/s unlocked) it walks " + r2(m.speed))
+        m = walkKey(Qt.Key_S, 30, 0, -1)
+        check(m.held && near(m.speed, f.walk, 0.05) && p.maxSpeed > 8.9,
+              "with the smith's last boots (" + p.maxSpeed + " wu/s unlocked) it walks " + r2(m.speed)
+              + ", " + m.where)
         for (let boots of [3, 0]) {
             p.bootsLevel = boots
             let today = p.maxSpeed * Balance.knight.blockSpeed
             below(lead, 4)
             p.mana = p.maxMana
             p.raiseShield()
-            m = measure(30)
+            m = walkKey(Qt.Key_S, 30, 0, -1)
             p.lowerShield()
-            check(near(m.speed, Math.min(today, f.walk), 0.05) && m.speed <= today + 0.05,
+            check(m.held && near(m.speed, Math.min(today, f.walk), 0.05) && m.speed <= today + 0.05,
                   "boots " + boots + ", its shield up it walks " + r2(m.speed) + " wu/s, today "
-                  + r2(today))
+                  + r2(today) + ", " + m.where)
         }
         stepN(60)
         below(lead, 4)
         let charge = p.maxSpeed * Balance.knight.chargeSpeed
+        hold(Qt.Key_S)
         p.pressSwing()
         stepN(Math.ceil(Balance.knight.chargeStart / dt()) + 1)
         m = measure(20)
         let charging = p.isCharging
         p.dropSwing()
+        release(Qt.Key_S)
         check(charging && near(m.speed, Math.min(charge, f.walk), 0.05),
               "charging it walks " + r2(m.speed) + " wu/s, the lower of " + f.walk + " and its charge's "
-              + r2(charge))
-        release(Qt.Key_S)
+              + r2(charge) + ", " + m.where)
         below(lead, 4)
-        lockedTimes = timings()
-        check(p.lockedOn, "locked: " + timingLine(lockedTimes))
+        let locked = timings()
+        check(p.lockedOn, "locked: " + timingLine(locked))
         below(lead, 4)
         hold(Qt.Key_S)
         stepN(2)
         press(Qt.Key_F)
         let v = nextStep()
+        release(Qt.Key_S)
         check(!p.lockedOn && near(v, p.maxSpeed, 0.05),
               "F again lets go, and from the step after it walks " + r2(v) + " wu/s (" + p.maxSpeed + ")")
-        release(Qt.Key_S)
         below(lead, 4)
         stepN(2)
         let t = timings()
-        check(!p.lockedOn && t.swing === lockedTimes.swing && t.charge === lockedTimes.charge
-              && t.perfect && lockedTimes.perfect && t.shield && lockedTimes.shield
-              && near(t.dash, lockedTimes.dash, 0.05) && t.dashSteps === lockedTimes.dashSteps,
+        check(!p.lockedOn && t.swing === locked.swing && t.charge === locked.charge
+              && t.perfect && locked.perfect && t.shield && locked.shield
+              && near(t.dash, locked.dash, 0.05) && t.dashSteps === locked.dashSteps,
               "unlocked the same timing: " + timingLine(t))
-        below(lead, 4)
-        hold(Qt.Key_S)
         p.bootsLevel = 3
-        m = measure(20)
-        release(Qt.Key_S)
+        below(lead, 4)
+        m = walkKey(Qt.Key_S, 20, 0, -1)
         p.bootsLevel = 0
-        check(near(m.speed, 9.0, 0.05), "unlocked, the last boots walk " + r2(m.speed) + " wu/s")
-    }
-    function checkCircleKeys() {
-        let p = game.player
+        check(!p.lockedOn && m.held && near(m.speed, 9.0, 0.05),
+              "unlocked, the last boots walk " + r2(m.speed) + " wu/s, " + m.where)
+        // Circling with D
         below(lead, 2)
         stepN(2)
         press(Qt.Key_F)
-        hold(Qt.Key_D)
-    }
-    function checkCircleKeysMeasure() {
-        let p = game.player
         let today = p.maxSpeed / 2 * 180 / Math.PI
-        let m = measure(60)
-        check(p.lockedOn && near(m.turn, f.circle, 2),
+        below(lead, 2)
+        m = walkKey(Qt.Key_D, 60, 1, 0)
+        check(p.lockedOn && m.held && near(m.turn, f.circle, 2),
               "D held, 2 wu off the lead it circles " + r2(m.turn) + " degrees a second (" + f.circle
-              + ", today " + Math.round(today) + "), " + r2(m.speed) + " wu/s")
+              + ", today " + Math.round(today) + "), " + r2(m.speed) + " wu/s, " + m.where)
         below(lead, 8)
-        m = measure(60)
-        check(near(m.speed, f.walk, 0.05),
-              "8 wu off it walks " + r2(m.speed) + " wu/s round it, " + r2(m.turn) + " degrees a second")
-        release(Qt.Key_D)
+        m = walkKey(Qt.Key_D, 60, 1, 0)
+        check(m.held && near(m.speed, f.walk, 0.05),
+              "8 wu off it walks " + r2(m.speed) + " wu/s round it, " + r2(m.turn) + " degrees a second, "
+              + m.where)
         press(Qt.Key_F)
         check(!p.lockedOn, "F lets go")
         below(lead, 4)
@@ -300,22 +329,20 @@ Window {
     }
     function checkPad() {
         let p = game.player
+        pad({})
         check(p.lockedOn && p.lockTarget === lead, "a pad's L2 locks on the lead (" + p.lockedOn + ")")
+        below(lead, 2)
         pad({axisX: 1})
-    }
-    function checkPadCircle() {
-        let p = game.player
+        let held = game.gameController.axisX === 1, read = axes()
         let m = measure(60)
-        check(p.lockedOn && near(m.turn, f.circle, 2),
+        check(p.lockedOn && held && near(m.turn, f.circle, 2),
               "the pad's stick, 2 wu off the lead, circles " + r2(m.turn) + " degrees a second, "
-              + r2(m.speed) + " wu/s")
+              + r2(m.speed) + " wu/s, " + m.where + ", " + read)
         pad({axisX: 1, triggerL2: 1})
-    }
-    function checkPadLetGo() {
-        let p = game.player
         let v = nextStep()
         check(!p.lockedOn && near(v, p.maxSpeed, 0.05),
               "L2 again lets go, and from the step after the stick walks it " + r2(v) + " wu/s")
+        pad({axisX: 1})
         pad({})
     }
     function checkWeak() {
@@ -331,34 +358,27 @@ Window {
         below(gruntWeak, 4)
         stepN(2)
         p.lockTarget = gruntWeak
-        hold(Qt.Key_S)
-    }
-    function checkWeakMeasure() {
-        let p = game.player
-        let m = measure(30)
-        release(Qt.Key_S)
-        check(p.lockedOn && !p.duelFocus && near(m.speed, p.maxSpeed, 0.05),
-              "locked on a weak grunt the knight walks away from it at its full " + r2(m.speed) + " wu/s")
+        below(gruntWeak, 4)
+        let m = walkKey(Qt.Key_S, 30, 0, -1)
+        check(p.lockedOn && !p.duelFocus && m.held && near(m.speed, p.maxSpeed, 0.05),
+              "locked on a weak grunt the knight walks away from it at its full " + r2(m.speed) + " wu/s, "
+              + m.where)
         below(gruntWeak, 2)
-        hold(Qt.Key_D)
-    }
-    function checkWeakCircle() {
-        let p = game.player
-        let m = measure(60)
-        check(near(m.turn, f.circle, 2),
-              "2 wu off the grunt it circles " + r2(m.turn) + " degrees a second, " + r2(m.speed) + " wu/s")
+        m = walkKey(Qt.Key_D, 60, 1, 0)
+        check(m.held && near(m.turn, f.circle, 2),
+              "2 wu off the grunt it circles " + r2(m.turn) + " degrees a second, " + r2(m.speed) + " wu/s, "
+              + m.where)
         below(gruntWeak, 8)
-        m = measure(60)
-        check(near(m.speed, p.maxSpeed, 0.05),
-              "8 wu off nothing changes: " + r2(m.speed) + " wu/s round it, " + r2(m.turn) + " degrees a second")
-        release(Qt.Key_D)
+        m = walkKey(Qt.Key_D, 60, 1, 0)
+        check(m.held && near(m.speed, p.maxSpeed, 0.05),
+              "8 wu off nothing changes: " + r2(m.speed) + " wu/s round it, " + r2(m.turn)
+              + " degrees a second, " + m.where)
         p.lockTarget = null
     }
 
     // ---- the watch duel ----
     property var watcher: null
     property var fodder: []
-    property var creature: null
     function freshWatch() {
         let p = game.player
         tough(p)
@@ -387,13 +407,14 @@ Window {
         let n = untilForward()
         check(watcher.aiState !== "watch" && p.lockTarget === watcher && p.duelFocus,
               "as the last falls the lead steps forward (" + n + " steps) and the knight locks on it, at duel pace")
-        game.forceActiveFocus()
+        watcher.halt()
+        below(watcher, 4)
+        let m = walkKey(Qt.Key_S, 10, 0, -1)
+        check(m.held && near(m.speed, f.walk, 0.05),
+              "it walks " + r2(m.speed) + " wu/s, locked by itself, " + m.where)
+        below(watcher, 4)
         hold(Qt.Key_S)
-    }
-    function checkAutoLetGo() {
-        let p = game.player
-        let m = measure(10)
-        check(near(m.speed, f.walk, 0.05), "it walks " + r2(m.speed) + " wu/s, locked by itself")
+        stepN(2)
         press(Qt.Key_F)
         let v = nextStep()
         release(Qt.Key_S)
@@ -409,9 +430,24 @@ Window {
     }
     function checkOtherLock() {
         let p = game.player
+        // A blow wakes a second lead watching the fodder standing: the
+        // knight, locked on nothing, locks on it
+        game.spawnEnemy(p.xWu + 5, p.yWu, 2, "grunt")
+        let woken = game.enemies[game.enemies.length - 1]
+        woken.crushChance = 0
+        stepN(30)
+        let watched = woken.aiState === "watch"
+        woken.takeDamage(p.atk, p.xWu, p.yWu, false)
+        check(watched && woken.aiState !== "watch" && p.lockTarget === woken && fodder.every(alive),
+              "a blow wakes a watching lead, its fodder standing, and the knight locks on it (watched "
+              + watched + ", " + woken.aiState + ")")
+        p.lockTarget = null
+        woken.halt()
+        woken.die("")
+        stepN(2)
         let c = centre(p)
         game.spawnEnemy(c.x, c.y - 4, 1, "grunt", undefined, "1,1")
-        creature = game.enemies[game.enemies.length - 1]
+        let creature = game.enemies[game.enemies.length - 1]
         creature.halt()
         p.lockTarget = creature
         stepN(5)
@@ -423,6 +459,52 @@ Window {
         p.lockTarget = null
     }
 
+    // ---- a guardian lead at the Swift pace ----
+    function checkGuardian() {
+        let p = game.player
+        tough(p)
+        let g = game.enemies.find(e => alive(e) && e.lead && e.enemyType === "guardian")
+        g.halt()
+        put(g, game._fightRoomCx, game._fightRoomCy)
+        below(g, 2)
+        p.lockTarget = g
+        let turn = Balance.enemy.shieldTurnSpeed / 1.3
+        check(game.playedDuelPace === "Swift" && near(g.shieldRotSpeed, turn, 0.01) && g.shieldRotSpeed < f.circle,
+              "at Swift a guardian lead turns its shield at " + r2(g.shieldRotSpeed) + " degrees a second, below "
+              + f.circle)
+        // Its shield faces the knight, then turns after it each step
+        let face = () => {
+            let k = centre(p), e = centre(g)
+            return Qt.point(k.x - e.x, k.y - e.y)
+        }
+        let d = face()
+        g.facingAngle = Math.atan2(d.y, d.x) * 180 / Math.PI
+        let before = g._isShieldFacing(p.xWu, p.yWu)
+        // D held; W too while the knight drifted past 2.1 wu, as a player
+        // keeps close
+        hold(Qt.Key_D)
+        let held = game.gameController.axisX === 1
+        let n = 0, limit = Math.round(15 / dt()), closing = false, far = 0
+        while (g._isShieldFacing(p.xWu, p.yWu) && n < limit) {
+            let r = gap(p, g)
+            far = Math.max(far, r)
+            if (r > 2.1 && !closing) { hold(Qt.Key_W); closing = true }
+            else if (r <= 2.1 && closing) { release(Qt.Key_W); closing = false }
+            Clayground.physicsStep(1)
+            d = face()
+            g._lerpFacing(d.y, d.x, dt())
+            n++
+        }
+        if (closing) release(Qt.Key_W)
+        release(Qt.Key_D)
+        check(before && held && n < limit && p.lockedOn,
+              "locked on it 2 wu off, D held and W whenever it drifts past 2.1 wu, the knight walks round "
+              + "its shield in " + r2(n * dt()) + " s and stands where it stops no blow (at most " + r2(far)
+              + " wu off, the shield faced it at first " + before + ")")
+        p.lockTarget = null
+        game.setDuelPace(Balance.pace.standard)
+    }
+
     // ---- the Warden ----
     function checkWarden() {
         let p = game.player
@@ -432,61 +514,52 @@ Window {
         p.lockTarget = w
         below(w, 6)
         stepN(2)
-        hold(Qt.Key_S)
-    }
-    function checkWardenMeasure() {
-        let p = game.player
-        let m = measure(20)
-        release(Qt.Key_S)
-        check(p.lockedOn && p.duelFocus && near(m.speed, f.walk, 0.05),
+        below(w, 6)
+        let m = walkKey(Qt.Key_S, 20, 0, -1)
+        check(p.lockedOn && p.duelFocus && m.held && near(m.speed, f.walk, 0.05),
               "locked on the Warden the knight walks at the duel's pace: " + r2(m.speed) + " wu/s (" + f.walk
-              + ", " + r2(p.maxSpeed) + " unlocked)")
-        below(p.lockTarget, 2.2)
-        hold(Qt.Key_D)
-    }
-    function checkWardenCircle() {
-        let p = game.player
-        let m = measure(60)
-        release(Qt.Key_D)
-        check(near(m.turn, f.circle, 2),
-              "2.2 wu off the Warden it circles " + r2(m.turn) + " degrees a second, " + r2(m.speed) + " wu/s")
+              + ", " + r2(p.maxSpeed) + " unlocked), " + m.where)
+        below(w, 2)
+        m = walkKey(Qt.Key_D, 60, 1, 0)
+        check(m.held && near(m.turn, f.circle, 2),
+              "2 wu off the Warden it circles " + r2(m.turn) + " degrees a second, " + r2(m.speed) + " wu/s, "
+              + m.where)
         p.lockTarget = null
     }
 
-    function inRoom(lead) {
-        return game.player && game.fightRoomActive && game.enemies.some(e => alive(e) && (lead ? e.lead : e.boss))
+    function inRoom(kind) {
+        return game.player && game.fightRoomActive
+            && game.enemies.some(e => alive(e) && (kind === "boss" ? e.boss : e.lead
+                                                    && (kind !== "guardian" || e.enemyType === "guardian")))
     }
     property var steps: [
         [() => game.screen === "title", () => game.applyScenario("duel")],
-        [() => inRoom(true), () => { Clayground.paused = true; checkDuelWalk() }],
-        [60, () => checkDuelSpeeds()],
-        [60, () => checkCircleKeys()],
-        [60, () => checkCircleKeysMeasure()],
-        [60, () => pad({})],
+        [() => inRoom("lead"), () => { Clayground.paused = true; checkDuel() }],
         [60, () => checkPad()],
-        [60, () => checkPadCircle()],
-        [60, () => checkPadLetGo()],
         [60, () => checkWeak()],
-        [60, () => checkWeakMeasure()],
-        [60, () => checkWeakCircle()],
         [60, () => { Clayground.paused = false; game.applyScenario("watchduel") }],
-        [() => inRoom(true) && game.enemies.filter(e => alive(e)).length === 4, () => {
+        [() => inRoom("lead") && game.enemies.filter(e => alive(e)).length === 4, () => {
             Clayground.paused = true
             freshWatch()
             checkAutoLock()
+            Clayground.paused = false
+            game.applyScenario("watchduel")
         }],
-        [60, () => checkAutoLetGo()],
-        [60, () => { Clayground.paused = false; game.applyScenario("watchduel") }],
-        [() => inRoom(true) && game.enemies.filter(e => alive(e)).length === 4, () => {
+        [() => inRoom("lead") && game.enemies.filter(e => alive(e)).length === 4, () => {
             Clayground.paused = true
             freshWatch()
             checkOtherLock()
             Clayground.paused = false
+            game.setDuelPace("Swift")
+            game.applyScenario("guardianduel")
+        }],
+        [() => inRoom("guardian"), () => {
+            Clayground.paused = true
+            checkGuardian()
+            Clayground.paused = false
             game.applyScenario("boss", 2)
         }],
-        [() => inRoom(false), () => { Clayground.paused = true; checkWarden() }],
-        [60, () => checkWardenMeasure()],
-        [60, () => checkWardenCircle()],
+        [() => inRoom("boss"), () => { Clayground.paused = true; checkWarden() }],
         [100, () => { Clayground.paused = false; game.destroy(); game = null }],
         [300, () => {
             console.log("[LockOn] done,", failures, "failed")
@@ -498,9 +571,16 @@ Window {
         id: script
         property int i: 0
         property real waitedMs: 0
+        // The knight and its physics steps as the last step left them
+        property var knight: null
+        property int stepsAt: 0
+        // A step under way: TestEvent's key and mouse events run the event
+        // loop, and a tick in them must not start the next step inside it
+        property bool busy: false
         interval: 20
         repeat: true
         onTriggered: {
+            if (busy) return
             let step = bench.steps[i]
             waitedMs += interval
             let ready = typeof step[0] === "number" ? waitedMs >= step[0] : step[0]()
@@ -512,10 +592,21 @@ Window {
                 }
                 return
             }
+            let p = bench.game ? bench.game.player : null
+            if (Clayground.paused && p && p === knight && p._steps !== stepsAt)
+                console.log("[LockOn] note: the world stepped", p._steps - stepsAt,
+                            "times in the wait before step", i, "while paused")
             waitedMs = 0
             i++
             if (i >= bench.steps.length) stop()
-            step[1]()
+            busy = true
+            try {
+                step[1]()
+            } finally {
+                busy = false
+            }
+            knight = bench.game ? bench.game.player : null
+            stepsAt = knight ? knight._steps : 0
         }
     }
 }

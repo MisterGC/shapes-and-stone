@@ -2357,12 +2357,13 @@ comes for the knight nor strikes, a ranged lead holds its fire, it faces
 the knight and backs away at its patrol speed from one within
 `lead.watch.keep` wu. The music counts it as after no knight. When the
 last of them falls it steps forward with its growl and the song moves to
-its duel part, and every knight within `lockBreak` wu of it that is
-locked on nothing locks on it, each on its own screen (issue #367); the
-lock's key lets go as ever. A blow that lands on it - a shot or a metal ball a shield
+its duel part. A blow that lands on it - a shot or a metal ball a shield
 sent back among them - wakes it at once, the others still standing;
 nothing else does, no stun, no shove, no knight close by or charging.
-Once woken it watches no more. A lead alone in its room goes for the
+Once woken it watches no more. As it steps forward, its fodder down or
+woken by a blow, every knight within `lockBreak` wu of it that is locked
+on nothing locks on it, each on its own screen (issue #367); the lock's
+key lets go as ever. A lead alone in its room goes for the
 knight at once as before, and the Hollow Warden never watches, not even
 with its adds standing in its phase 2. In a session the host decides,
 and every screen shows the watch and the entrance from the replicated
@@ -2389,9 +2390,14 @@ and lets go, a pad's L2 locks, its stick circles as D does and L2 lets
 go. Locked on a weak grunt the knight keeps its full walk and its
 circling is capped the same, far out unchanged. In the `watchduel` room a
 knight locked on nothing locks on the lead as it steps forward and F lets
-go, one locked on a spawn hole's creature stays on it, one beyond
-`lockBreak` does not lock; locked on the Warden the knight walks
-`focus.walk` and 2.2 wu off it circles at `focus.circle`. The watch bench checks that in a session both knights lock on the
+go, a blow waking a watching lead locks on it too, one locked on a spawn
+hole's creature stays on it, one beyond
+`lockBreak` does not lock. At the Swift duel pace a guardian lead turns
+its shield slower than `focus.circle`, and the knight, D held and W
+whenever it drifts past 2.1 wu, walks round it. Locked on the Warden the
+knight walks `focus.walk` and 2 wu off it circles at `focus.circle`.
+Every measure places the knight, presses
+its key and steps in one go, so no wall-clock wait lies in it. The watch bench checks that in a session both knights lock on the
 host's lead as it steps forward:
 
 ```
