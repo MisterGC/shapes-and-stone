@@ -145,7 +145,7 @@ not load or runs past 120 s fails the job. They are `wallpush`, `sound`,
 `pause`, `fallen`, `focus`, `gamepad`, `controls`, `controlinput`, `rebind`, `padnotice`, `downed`, `joinleave`, `gold`,
 `dialogue`, `camp`, `sit`, `campsound`, `moths`, `fishing`, `depth` (twice,
 `first` and `second`), `record`, `danger`, `spikes`, `deep`,
-`dungeonmaster`, `strings`, `pace`, `duelpace`, `retreat`, `shares`, `riposte`, `watch`, `boss`, `clock`, `hitstop`, `descent`, `specials`, `combo`, `killchain`, `critters`, `boots`, `ball`, `answer`, `cues`, `lipsync` and
+`dungeonmaster`, `strings`, `pace`, `duelpace`, `retreat`, `shares`, `riposte`, `watch`, `lockon`, `boss`, `clock`, `hitstop`, `descent`, `specials`, `combo`, `killchain`, `critters`, `boots`, `ball`, `answer`, `cues`, `lipsync` and
 `fightmusic`; the list is `QUICK` in `tests/run_quick.py`. It
 runs them with `QML_XHR_ALLOW_FILE_READ=1`, as the game reads `sound/*.json`
 through `XMLHttpRequest`. To run them, or some of them, the same way:
@@ -2238,7 +2238,16 @@ one it would pick shows four faint arcs. Locked, the knight faces it,
 four arcs with arrowheads close in and out round it, the screen's edge
 darkens, and the keys turn with it: W and S walk towards it and away, A
 and D circle it. F again, the enemy falling or `lockBreak` wu away lets
-go. The fight room's enemies are `fightRoomRoster` (Game.qml), the table's
+go. The lock is focus (issue #367, `focus`): locked on a room's lead the
+knight walks at most `focus.walk` wu a second whatever its boots, its
+shield up and its charge each at the lower of that and their speed
+without the lock; its swing, shield, charge and dash keep their timing,
+and the dash or letting go is the way out at full speed. The Hollow
+Warden keeps the full walk until issue #368. For every lock, on any
+enemy, the knight circles its target at most `focus.circle` degrees a
+second: the share of its walk across the line to the target is cut to
+that, the share along it stays, so close in it moves slower sideways and
+far out nothing changes. The fight room's enemies are `fightRoomRoster` (Game.qml), the table's
 `spawn.fightRoom` unless a dojo eval sets another.
 The other screens of a session see the charge in the state's `s` (4
 charging, 5 full) and the heavy swing as `acted("heavy")`.
@@ -2348,7 +2357,9 @@ comes for the knight nor strikes, a ranged lead holds its fire, it faces
 the knight and backs away at its patrol speed from one within
 `lead.watch.keep` wu. The music counts it as after no knight. When the
 last of them falls it steps forward with its growl and the song moves to
-its duel part. A blow that lands on it - a shot or a metal ball a shield
+its duel part, and every knight within `lockBreak` wu of it that is
+locked on nothing locks on it, each on its own screen (issue #367); the
+lock's key lets go as ever. A blow that lands on it - a shot or a metal ball a shield
 sent back among them - wakes it at once, the others still standing;
 nothing else does, no stun, no shove, no knight close by or charging.
 Once woken it watches no more. A lead alone in its room goes for the
@@ -2364,6 +2375,27 @@ and a host's watching lead on a joiner's screen:
 
 ```
 QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/watch/watch.qml
+```
+
+The lock-on bench measures the focus (issue #367) in the `duel` room, the
+lead halted, single-stepping the world: locked on the lead with F the
+knight walks `focus.walk` wu a second, also with the smith's last boots,
+with its shield up no faster than without the lock and charging at the
+lower of `focus.walk` and its charge speed; its swing, charge, shield and
+dash take as many steps locked as not; F again gives the full walk back
+from the next step on; 2 wu off the lead D circles it at `focus.circle`
+degrees a second, 8 wu off it walks `focus.walk`; the middle button locks
+and lets go, a pad's L2 locks, its stick circles as D does and L2 lets
+go. Locked on a weak grunt the knight keeps its full walk and its
+circling is capped the same, far out unchanged. In the `watchduel` room a
+knight locked on nothing locks on the lead as it steps forward and F lets
+go, one locked on a spawn hole's creature stays on it, one beyond
+`lockBreak` does not lock; locked on the Warden the knight keeps its full
+walk. The watch bench checks that in a session both knights lock on the
+host's lead as it steps forward:
+
+```
+QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/lockon/lockon.qml
 ```
 
 The Hollow Warden keeps its stance as before until its own duel (issue
@@ -3021,7 +3053,11 @@ watch (issue #366) is tried in the `fight` scenario, whose guardian lead
 watches its grunts and its spitter fight, and in `watchduel`: the lead
 stands back until its fodder is down, then growls and comes on with the
 duel song; a blow on it while it watches wakes it at once; an edit of
-`lead.watch` changes how far it keeps after a reload. The
+`lead.watch` changes how far it keeps after a reload. The focus (issue
+#367) is tried in `watchduel` too: as the lead steps forward the knight
+locks on it and walks slowly round it, F lets go and the full walk is
+back; an edit of the table's `focus` group changes the walk and the cap
+on circling after a reload. The
 dojo starts muted: M lets them be heard. The reload bench does all four
 through the inspector: it
 changes `knight.chargeTime` in the loaded copy of the table, reloads and
