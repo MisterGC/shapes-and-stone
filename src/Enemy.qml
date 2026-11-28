@@ -272,10 +272,23 @@ PhysicsItem {
 
     // AI state: patrol, chase, telegraph, crush, lunge, stagger, recovery,
     // kite, shoot, frozen (a knight's stun, Balance.stun), retreat (a
-    // lead's after its string, Balance.lead.retreat)
+    // lead's after its string, Balance.lead.retreat), watch (a lead
+    // watching its room's other enemies fight, Balance.lead.watch)
     property string aiState: "patrol"
     // The state before the last change, for the lead's growl
     property string _wasState: "patrol"
+
+    // The room it was spawned in, an index of Game's rooms, -1 for none;
+    // set by Game as it spawns it
+    property int roomIndex: -1
+    // A room's lead watches (Balance.lead.watch, issue #366): it spots
+    // the knight while another enemy of its room still stands, and stands
+    // back instead of going for it - no string, no shot -, until the last
+    // of them falls or a blow lands on it; it steps forward then with its
+    // growl. Woken once it watches no more. The Warden never watches
+    readonly property bool watcher: lead && !boss
+    property bool _awake: false
+    readonly property bool watching: aiState === "watch"
 
     // The crushing blow (issue #80): a tough grunt or guardian winds one up
     // instead of a lunge at this share of its attacks - aiState "crush",
@@ -1085,8 +1098,11 @@ PhysicsItem {
         if (aiState === "retreat" && gameWorld && gameWorld.playLeadRetreat)
             gameWorld.playLeadRetreat(xWu, yWu)
         // A room's lead growls as it spots the knight: from its patrol into
-        // the hunt, on every screen (Balance.duel)
-        if (lead && _wasState === "patrol" && aiState !== "patrol" && aiState !== "idle"
+        // the hunt, on every screen (Balance.duel); one that watched
+        // (Balance.lead.watch) as it steps forward, none as it begins to
+        // watch
+        if (lead && (_wasState === "patrol" || _wasState === "watch") && aiState !== "patrol"
+                && aiState !== "idle" && aiState !== "watch"
                 && gameWorld && gameWorld.playLeadGrowl)
             gameWorld.playLeadGrowl(xWu, yWu)
         _wasState = aiState
@@ -1559,6 +1575,11 @@ PhysicsItem {
         case "patrol":
             if (canSee && dist <= Balance.enemy.sightRange) {
                 console.log("[Enemy] Spotted player!")
+                if (_watches()) {
+                    _watch()
+                    break
+                }
+                if (watcher) _awake = true
                 aiState = "chase"
                 _recalcChasePath()
             } else if (followPath.wpsWu.length === 0) {
@@ -1616,6 +1637,16 @@ PhysicsItem {
                     _pathRecalcTimer = Balance.enemy.repathInterval
                 }
             }
+            break
+
+        case "watch":
+            // A lead watching its room's other enemies fight: it steps
+            // forward once the last of them is down
+            if (!_watches()) {
+                _stepForward()
+                break
+            }
+            _standBack(dx, dy, dist, dt)
             break
 
         case "circle":
@@ -1771,6 +1802,42 @@ PhysicsItem {
         while (diff < -180) diff += 360
         let maxRot = shieldRotSpeed * dt
         facingAngle += Math.max(-maxRot, Math.min(maxRot, diff))
+    }
+
+    // ---- a lead watching (Balance.lead.watch, issue #366) ----
+    // Whether it watches now: a room's lead, no Warden, never woken, with
+    // another enemy of its room still standing (Game.roomFellows)
+    function _watches() {
+        return watcher && !_awake && roomIndex >= 0 && !!gameWorld && !!gameWorld.roomFellows
+            && gameWorld.roomFellows(enemy) > 0
+    }
+    function _watch() {
+        followPath.running = false
+        body.linearVelocity = Qt.point(0, 0)
+        aiState = "watch"
+    }
+    // It stands, facing the knight; a knight within watch.keep wu it backs
+    // away from at its patrol speed
+    function _standBack(dx, dy, dist, dt) {
+        if (enemyType === "guardian") _lerpFacing(dy, dx, dt)
+        let w = Balance.lead.watch
+        if (dist >= w.keep || dist < 0.01) {
+            body.linearVelocity = Qt.point(0, 0)
+            return
+        }
+        // Negate Y for world-to-screen
+        body.linearVelocity = Qt.point(-dx / dist * patrolSpeed, dy / dist * patrolSpeed)
+    }
+    // Its watch is over: it goes for the knight, woken for good, and
+    // growls (onAiStateChanged)
+    function _stepForward() {
+        _awake = true
+        body.linearVelocity = Qt.point(0, 0)
+        _unseenT = 0
+        if (target) _lastKnownTargetPos = _centreOf(target)
+        aiState = "chase"
+        _recalcChasePath()
+        console.log("[Enemy] The lead steps forward")
     }
 
     // The knight out of sight, the hunt is over: back to the patrol
@@ -2202,6 +2269,10 @@ PhysicsItem {
         let own = byId === ""
 
         hp = Math.max(0, hp - finalDamage)
+        // A blow wakes a lead watching, or one patrolling, for good
+        // (Balance.lead.watch)
+        if (watcher) _awake = true
+        if (aiState === "watch") _stepForward()
         if (gameWorld && own) gameWorld.countFight("dealt", finalDamage)
         console.log("[Enemy] Took", finalDamage, "damage, HP:", hp, blocked ? "(blocked)" : "")
         hitFlashAnimation.restart()
