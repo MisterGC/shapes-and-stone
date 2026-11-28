@@ -28,8 +28,9 @@
 //   locks on the lead as it steps forward, at duel pace, and F lets go as
 //   ever; one locked on a spawn hole's creature stays on it; one farther
 //   from the lead than the lock holds (Game.lockBreak) does not lock;
-// - locked on the Hollow Warden the knight keeps its full walk (issue
-//   #368 brings the Warden into the duel), and its circling is capped.
+// - locked on the Hollow Warden the knight walks focus.walk as on a lead
+//   (issue #368), and 2.2 wu off it circles at most focus.circle degrees
+//   a second.
 // Prints one PASS or FAIL line per check and exits with the number of
 // failures.
 //
@@ -437,9 +438,10 @@ Window {
         let p = game.player
         let m = measure(20)
         release(Qt.Key_S)
-        check(p.lockedOn && !p.duelFocus && near(m.speed, p.maxSpeed, 0.05),
-              "locked on the Warden the knight keeps its full walk: " + r2(m.speed) + " wu/s")
-        below(p.lockTarget, 4)
+        check(p.lockedOn && p.duelFocus && near(m.speed, f.walk, 0.05),
+              "locked on the Warden the knight walks at the duel's pace: " + r2(m.speed) + " wu/s (" + f.walk
+              + ", " + r2(p.maxSpeed) + " unlocked)")
+        below(p.lockTarget, 2.2)
         hold(Qt.Key_D)
     }
     function checkWardenCircle() {
@@ -447,7 +449,7 @@ Window {
         let m = measure(60)
         release(Qt.Key_D)
         check(near(m.turn, f.circle, 2),
-              "4 wu off the Warden it circles " + r2(m.turn) + " degrees a second, " + r2(m.speed) + " wu/s")
+              "2.2 wu off the Warden it circles " + r2(m.turn) + " degrees a second, " + r2(m.speed) + " wu/s")
         p.lockTarget = null
     }
 

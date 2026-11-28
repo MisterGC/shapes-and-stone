@@ -296,9 +296,8 @@ QtObject {
     // a blow as any other: a guardian's shield takes it from the front,
     // and a room's lead takes it as it takes a swing (Balance.lead): a
     // share of it into its guard, all of it in a rest or its retreat,
-    // more in an opening; the Warden a chip of it (lead.warden.chip). On
-    // a stance it wears it but never breaks it, so the bolt never opens
-    // one. A wall or a closed door ends it, past
+    // more in an opening, the Warden too (issue #368). On a stance it
+    // wears it but never breaks it, so the bolt never opens one. A wall or a closed door ends it, past
     // reach it fades out; it passes the breakables, as the shots do, and
     // hurts no knight. It is drawn in color round a core of coreColor,
     // with a light of light wu; where it ends sparks sparks fly, and it
@@ -765,9 +764,10 @@ QtObject {
         // exchanges, from the first number to the second, and stand (issue
         // #364): an exchange is a string of the lead's in which it wound up
         // a blow, the knight's answers to it with it. block of a lead's
-        // strikes - not its crushing blows, not the Warden's - it meets
-        // with a held shield and a riposte, in turn, the others with a
-        // parry, and it misses its ripostes as its parries (issue #365)
+        // strikes - not its crushing blows, the Warden's too since issue
+        // #368 - it meets with a held shield and a riposte, in turn, the
+        // others with a parry, and it misses its ripostes as its parries
+        // (issue #365)
         person: { reaction: 0.25, miss: 0.2, missSlack: 0.05, block: 0.5 },
         personExchanges: [3, 5],
         // Flow, every pilot: each enemy dies to as many blows that land as
@@ -819,12 +819,17 @@ QtObject {
         // three appearances - with the sword the knight usually has there.
         // At each of them "skilled" kills it within bossSkilled seconds of
         // its engagement and does not fall; "masher" and "charge" fall or
-        // take at least bossSlow times as long (issue #289)
+        // take at least bossSlow times as long (issue #289). Since the
+        // Warden plays by a lead's duel rules at the Standard pace (issue
+        // #368) and has 1300 HP where it had 2000, "skilled" kills it in 44 to 49 s where it took 60 to 90,
+        // the person in 12 exchanges at each depth, 61 to 68 s, where at
+        // 2000 HP it took 18 and fell at depth 8; "masher" and "charge"
+        // fall at each
         boss: [
             { dx: 0, dy: 4, tier: 2, type: "warden" }
         ],
         bossDepths: [2, 5, 8],
-        bossSkilled: [60, 90],
+        bossSkilled: [35, 65],
         bossSlow: 2
     })
 
@@ -849,11 +854,8 @@ QtObject {
     // opens it lands whole, the one that wears it to 0 at its own share.
     // A charged swing in a rest or the retreat lands whole, times the
     // charge, and opens nothing (issue #364; it opened the lead before).
-    // The number over the lead shows what landed. The Hollow Warden keeps
-    // its stance as before until issue #368, warden below: a blow outside
-    // an opening does chip of its damage and wears wear, a charged swing
-    // heavyWear, a blocked strike nothing, and a charged swing landed while
-    // it recovers opens it.
+    // The number over the lead shows what landed. The Hollow Warden has
+    // the same stance and the same shares (issue #368).
     // After the opening the stance is full again. A swing parries a lead
     // only when it began at most parryStart physics steps before it
     // lands, in the parry window: a swing under way that the lunge runs
@@ -877,16 +879,15 @@ QtObject {
     // stands a beat, its guard down: a blow lands whole. A strike or a feint
     // winds up only at a knight within reach wu (a spitter's shootRange),
     // else the string is over; after it the lead retreats (retreat below),
-    // the Hollow Warden recovers for recovery instead (issue #368).
+    // the Hollow Warden too (issue #368).
     // A knight within reach holding a charge, filling or full, is struck
     // first: the lead begins a string at once, its first blow wound up for
     // enemy.minTelegraph and no feint, and the hit cancels the charge -
     // but never in a rest of a string or in its retreat, which stand
-    // their beat whatever the knight does (issue #363); the Warden cuts
-    // a rest of its own short as before. reach is the knight's own heavy
-    // swing's (knight.attackRange times heavyRange): a charge built
-    // outside it and let go on arriving in a rest or the retreat lands
-    // whole (the Warden's, in its recovery, opens it).
+    // their beat whatever the knight does (issue #363), the Warden's too
+    // (issue #368). reach is the knight's own heavy swing's (knight.
+    // attackRange times heavyRange): a charge built outside it and let go
+    // on arriving in a rest or the retreat lands whole.
     // The retreat (issue #363): after each string a lead steps back,
     // the way its last blow came, back wu over step of a beat, then
     // stands; it lasts one beat of its pace in all (lead.beat times the
@@ -917,8 +918,8 @@ QtObject {
     // ripostes every blow keeps its mana. One riposte per stopped strike.
     // It shows word in color over the lead, its number in color, and
     // plays the shield's clang pitch semitones up at volume. A parry in
-    // the same swing is a parry. Weak and normal enemies and the Hollow
-    // Warden (issue #368) give none.
+    // the same swing is a parry. The Hollow Warden gives one as any lead
+    // (issue #368); weak and normal enemies give none.
     // A lead watches first (issue #366): one that spots the knight while
     // another enemy of its room still stands - one the dungeon or the
     // fight room put there, not one out of a spawn hole - stands back and
@@ -940,7 +941,6 @@ QtObject {
         heavyWear: 0.34,
         blockWear: 0.17,
         steady: 1,
-        warden: { chip: 0.1, wear: 0.03, heavyWear: 0.1, openingDamage: 1.5 },
         regen: 0.1,
         regenDelay: 1.5,
         openingTime: 1.5,
@@ -1016,8 +1016,9 @@ QtObject {
     // times as many physics steps, rounded. The lunge itself,
     // the knight's own swing, shield, charge and dash and every other
     // enemy keep their timing. steps are the paces the game offers, by
-    // name; it plays at standard. The Hollow Warden keeps its own tempo
-    // (Balance.boss) and plays at factor 1 for now (issue #368)
+    // name; it plays at standard. The Hollow Warden plays at the pace too
+    // (issue #368): its own beat (boss.beat) and count-in (boss.countIn)
+    // factor times as long, then divided by its tempo
     readonly property var pace: ({
         steps: [
             { name: "Swift", factor: 1.3 },
@@ -1055,9 +1056,9 @@ QtObject {
     // are without the lock (knight.moveSpeed, knight.blockSpeed,
     // knight.chargeSpeed); its swing, shield, charge and dash keep their
     // timing, and a dash or the lock let go is the way out at full speed.
-    // The Hollow Warden keeps today's walk for now (issue #368). For every
-    // lock, on any enemy, the knight circles its target at most circle
-    // degrees a second: the share of its walk across the line to the
+    // Locked on the Hollow Warden the same (issue #368). For every lock,
+    // on any enemy, the knight circles its target at most circle degrees
+    // a second: the share of its walk across the line to the
     // target is cut to that, centre to centre, the share along it stays,
     // so close in it moves slower sideways and far out nothing changes. A
     // watching lead that steps forward (lead.watch) locks every knight
@@ -1085,9 +1086,13 @@ QtObject {
     // glances off it -: they shut, the Warden wakes, its name shows
     // as a banner for banner seconds and its HP as a bar while it stands.
     // The shaft's gate opens only when it falls, and the ways in with it.
-    // It is a room's lead (Balance.lead): its stance, its openings, its
-    // three strings (lead.strings.warden) on beat seconds, divided by its
-    // tempo. At phaseAt of its max HP its phase 2 begins: adds weak grunts
+    // It is a room's lead (Balance.lead) and plays by a lead's duel rules
+    // (issue #368): the duel pace (Balance.pace), the retreat after each
+    // string, every good answer doing damage by the moment it lands in,
+    // the riposte, its stance and openings, and a knight locked on it
+    // walking at the duel's pace (Balance.focus); its three strings
+    // (lead.strings.warden) on beat seconds times the pace, divided by its
+    // tempo. It never watches (lead.watch). At phaseAt of its max HP its phase 2 begins: adds weak grunts
     // come out of the floor round it, adds more at waveAt, it plays
     // phase2Tempo times faster - beats, feint holds and count-ins - and
     // every zone.every seconds a zone opens under each knight standing in
@@ -1114,7 +1119,7 @@ QtObject {
     // its story. Its stone shows a crack for every defeat before, n of
     // them, up to cracks.
     // Each of its strings begins with a wind-up of countIn seconds,
-    // divided by its tempo, where a room's other leads wind up for
+    // times the pace and divided by its tempo, where a room's other leads wind up for
     // enemy.windUp. A person can beat it at depth 2, 5 and 8 (issue
     // #330): the fight bench's person pilot (pacing.person) sees a
     // wind-up a quarter of a second late and may still swing as it
@@ -1122,13 +1127,13 @@ QtObject {
     // lead.parryRest after that swing; a slower tempoGrow does the same
     // for a string's later wind-ups at depth 8. enemy.warden.atk keeps
     // the blows its missed parries let through under the knight's HP, hp
-    // asks fewer answers of it while "skilled" stays within
-    // pacing.bossSkilled, and zone.every leaves room between a zone and
+    // asks about a dozen exchanges of the person at each of its first
+    // three appearances (issue #368), and zone.every leaves room between a zone and
     // the Warden's strings
     readonly property var boss: ({
         every: 3,
         name: "The Hollow Warden",
-        hp: 2000,
+        hp: 1300,
         hpGrow: 0.05,
         depthUpTo: 4,
         tempoGrow: 0.025,

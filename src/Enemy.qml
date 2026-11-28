@@ -203,25 +203,24 @@ PhysicsItem {
     readonly property real aimYWu: yWu - bulk
     // How much faster than its table it plays, and a beat of its strings
     readonly property real speedUp: tempo * (phase === 2 ? Balance.boss.phase2Tempo : 1)
-    readonly property real beatLen: (boss ? Balance.boss.beat : Balance.lead.beat * pace) / speedUp
+    readonly property real beatLen: (boss ? Balance.boss.beat : Balance.lead.beat) * pace / speedUp
     // The duel pace (Balance.pace, issue #361): how many times slower than
-    // the table a room's lead plays its side of a duel, the game's
-    // duelPaceFactor; 1 for every other enemy and for the Warden, which
-    // keeps its own tempo (issue #368). Its wind-ups, feint holds and
-    // recoveries last pace times as long, it walks pace times slower, and
-    // against it the knight's parry and perfect-block windows are pace
-    // times as many steps: parryFrames, parryStart, perfectFrames and
-    // riposteFrames
-    readonly property real pace: lead && !boss && gameWorld && gameWorld.duelPaceFactor > 0
+    // the table a room's lead - the Warden too, on its own beat and tempo
+    // (issue #368) - plays its side of a duel, the game's duelPaceFactor;
+    // 1 for every other enemy. Its wind-ups, feint holds and recoveries
+    // last pace times as long, it walks pace times slower, and against it
+    // the knight's parry and perfect-block windows are pace times as many
+    // steps: parryFrames, parryStart, perfectFrames and riposteFrames
+    readonly property real pace: lead && gameWorld && gameWorld.duelPaceFactor > 0
                                  ? gameWorld.duelPaceFactor : 1
     readonly property int parryFrames: Math.round(Balance.enemy.parryFrames * pace)
     readonly property int parryStart: Math.round(Balance.lead.parryStart * pace)
     readonly property int perfectFrames: Math.round(Balance.knight.perfectBlockFrames * pace)
     // The riposte (Balance.lead.riposte, issue #365): whether a knight's
     // swing right after its held shield stopped a strike of this enemy's
-    // is one - a room's lead's, not the Warden's (issue #368) -, and the
+    // is one - a room's lead's, the Warden's too (issue #368) -, and the
     // physics steps it has to begin in
-    readonly property bool riposteable: lead && !boss
+    readonly property bool riposteable: lead
     readonly property int riposteFrames: Math.round(Balance.lead.riposte.frames * pace)
     // The spawn hole it crawled out of, "gx,gy"; "" for one the dungeon
     // was built with (issue #157)
@@ -239,8 +238,9 @@ PhysicsItem {
     readonly property real windUpDuration: Balance.enemy.windUp * pace
     readonly property real crushWindUp: Balance.enemy.crushWindUp * pace
     readonly property real shootWindUp: Balance.enemy.shootWindUp * pace
-    // A lead's string's first wind-up: the Warden's its own (boss.countIn)
-    readonly property real countIn: boss ? Balance.boss.countIn : windUpDuration
+    // A lead's string's first wind-up: the Warden's its own (boss.countIn),
+    // pace times as long as any lead's
+    readonly property real countIn: boss ? Balance.boss.countIn * pace : windUpDuration
     readonly property real lungeDuration: Balance.enemy.lungeDuration
     readonly property real lungeRange: Balance.enemy.lungeRange
     property int hp: Balance.enemy.tierHp[1]
@@ -587,12 +587,15 @@ PhysicsItem {
     // a frame turning slowly inside the hollow; its rim takes the
     // telegraph's colours as an enemy's body does. In phase 2 its core
     // glows in the hollow, above the darkness as the eyes are, and the
-    // frame turns faster. Dormant it is darker
+    // frame turns faster. Dormant it is darker; in its retreat (Balance.
+    // lead.retreat, issue #368) its rim dims to the retreat's colour and
+    // its stone darkens, its guard down
     readonly property color _wardenRim: {
         switch (aiState) {
         case "telegraph": return "#FF8C00"
         case "lunge": return "#FF4444"
         case "stagger": return "#666666"
+        case "retreat": return Balance.lead.retreat.color
         default: return dormant ? Qt.darker(Balance.boss.hexColor, 1.6) : Qt.lighter(Balance.boss.hexColor, 1.5)
         }
     }
@@ -619,7 +622,8 @@ PhysicsItem {
                     }
                     ctx.closePath()
                 }
-                let stone = enemy.dormant ? Qt.darker(Balance.boss.hexColor, 1.4) : Balance.boss.hexColor
+                let stone = enemy.dormant || enemy.retreating ? Qt.darker(Balance.boss.hexColor, 1.4)
+                    : Balance.boss.hexColor
                 let r = w * 0.5
                 // The hexagon, the hollow cut out of it
                 hex(r * 0.98)
@@ -689,6 +693,7 @@ PhysicsItem {
                 target: enemy
                 function on_WardenRimChanged() { wardenStone.requestPaint() }
                 function onDormantChanged() { wardenStone.requestPaint() }
+                function onRetreatingChanged() { wardenStone.requestPaint() }
                 function onCracksChanged() { wardenStone.requestPaint() }
                 function onWidthChanged() { wardenStone.requestPaint() }
             }
@@ -1426,19 +1431,14 @@ PhysicsItem {
             windUp(w, hold)
         }
     }
-    // The string is over: it retreats (Balance.lead.retreat), then goes
-    // for the knight again; the Warden recovers lead.recovery instead
-    // (issue #368). A spitter shoots again after its cooldown
+    // The string is over: it retreats (Balance.lead.retreat), the Warden
+    // too (issue #368), then goes for the knight again. A spitter shoots
+    // again after its cooldown
     function _endString() {
         _clearString()
         if (ranged) _shootTimer = shootCooldown
         body.linearVelocity = Qt.point(0, 0)
-        if (!boss) {
-            _retreat()
-            return
-        }
-        aiState = "recovery"
-        attackCooldown = Balance.lead.recovery * pace
+        _retreat()
     }
     // The retreat (Balance.lead.retreat, issue #363): one beat of its pace,
     // counted on the physics steps. It steps back along (_backX, _backY),
@@ -1486,8 +1486,8 @@ PhysicsItem {
     }
     // Whether a lead strikes first: at its knight, in sight within
     // lead.reach, holding a charge, as soon as it may attack - not in a
-    // rest of a string, its recovery or its retreat (the Warden in a rest
-    // of its own, issue #363)
+    // rest of a string, its recovery or its retreat (issue #363), the
+    // Warden's too (issue #368)
     function _punishes(dist, canSee) {
         return lead && canSee && attackCooldown <= 0 && dist <= Balance.lead.reach + bulk
             && _holdsCharge(target)
@@ -1772,15 +1772,10 @@ PhysicsItem {
 
         case "recovery":
             // After an attack, or a rest of a string (_stepAttack runs
-            // it), which stands its beat whatever the knight does; only
-            // the Warden's is cut short by a knight charging in reach
-            // (issue #363, until #368)
+            // it), which stands its beat whatever the knight does, the
+            // Warden's too (issue #363, #368)
             body.linearVelocity = Qt.point(0, 0)
             if (enemyType === "guardian") _lerpFacing(dy, dx, dt)
-            if (boss && _beat >= 0 && _punishes(dist, canSee)) {
-                beginString(-1, true)
-                break
-            }
             if (attackCooldown <= 0 && _beat < 0)
                 aiState = "chase"
             break
@@ -2093,10 +2088,9 @@ PhysicsItem {
     }
     // A blow outside an opening wears the stance, a charged swing more; a
     // worn stance breaks. A bolt's (spare) wears it, but never below one
-    // wear, so it never breaks it (Balance.bolt). The Warden's wears by
-    // its own, lead.warden (issue #368)
+    // wear, so it never breaks it (Balance.bolt)
     function _wearStance(heavy, spare) {
-        let w = boss ? Balance.lead.warden : Balance.lead
+        let w = Balance.lead
         let left = _stanceLeft - (heavy === true ? w.heavyWear : w.wear)
         if (spare === true) left = Math.max(left, Math.min(_stanceLeft, w.wear))
         _wear(left)
@@ -2111,11 +2105,11 @@ PhysicsItem {
     // shield that stopped it ("blocked")
     // wears a lead's stance by Balance.lead.blockWear, and a worn one
     // breaks; a strike that hit the knight steadies it, Balance.lead.steady
-    // of it back. A perfect block opens it (perfectBlocked); the Warden's
-    // stance takes neither (issue #368). Where it is remote the host
-    // applies it, and every screen shows the stance
+    // of it back, the Warden's too (issue #368). A perfect block opens it
+    // (perfectBlocked). Where it is remote the host applies it, and every
+    // screen shows the stance
     function strikeMet(result) {
-        if (!lead || boss || opening || destroyed) return
+        if (!lead || opening || destroyed) return
         if (result !== "blocked" && result !== "hit") return
         if (remote) {
             if (gameWorld) gameWorld.strikeEnemy(enemy, {kind: "met", result: result})
@@ -2131,23 +2125,20 @@ PhysicsItem {
             _setStance(_stanceLeft + Balance.lead.regen * dt)
     }
     // Whether a blow breaks a lead's stance, judged on the striker's
-    // screen: a parry; on the Warden also a charged swing while it
-    // recovers from its lunge or rests (the whirlwind's blows are heavy
-    // too), which on any other lead lands whole (issue #364). Its cause,
-    // or "" for a blow that does not
+    // screen: a parry. A charged swing in a rest or the retreat lands
+    // whole and opens nothing (issue #364), on the Warden too (issue
+    // #368). Its cause, or "" for a blow that does not
     function _opens(heavy, parried) {
         if (!lead || opening) return ""
         if (parried === true) return "parry"
-        if (boss && heavy === true && (aiState === "recovery" || aiState === "retreat")) return "heavy"
         return ""
     }
     // The share of a blow a lead takes outside an opening, by the moment it
     // lands in, judged on the striker's screen as the number over it shows
     // it (Balance.lead, issue #364): guard of it into its guard, all of it
-    // in a rest of its string, its recovery or its retreat. The Warden
-    // takes lead.warden.chip of it, its guard always up (issue #368)
+    // in a rest of its string, its recovery or its retreat, the Warden as
+    // any lead (issue #368)
     function leadShare() {
-        if (boss) return Balance.lead.warden.chip
         return aiState === "recovery" || aiState === "retreat" ? 1 : Balance.lead.guard
     }
 
@@ -2182,7 +2173,7 @@ PhysicsItem {
             blocked = true
         }
         if (lead && opening)
-            finalDamage = Math.floor(finalDamage * (boss ? Balance.lead.warden : Balance.lead).openingDamage)
+            finalDamage = Math.floor(finalDamage * Balance.lead.openingDamage)
         else if (lead && !opens && whole !== true)
             finalDamage = Math.max(Balance.minDamage, Math.round(finalDamage * leadShare()))
         return {damage: finalDamage, blocked: blocked}
@@ -2197,9 +2188,9 @@ PhysicsItem {
     function _held() { return !!gameWorld && gameWorld.introHeld === true }
     // This node's knight struck the enemy; heavy for its charged swing,
     // parried for a swing into its parry window, riposte for a riposte
-    // (Balance.lead.riposte, issue #365), which lands whole on a lead
-    // that is no Warden. This screen judges whether the blow breaks a
-    // lead's stance. Returns the damage it does
+    // (Balance.lead.riposte, issue #365), which lands whole on a lead,
+    // the Warden too (issue #368). This screen judges whether the blow
+    // breaks a lead's stance. Returns the damage it does
     function takeDamage(amount, attackerX, attackerY, heavy, parried, riposte) {
         return _struck(amount, attackerX, attackerY, heavy, _opens(heavy, parried), false,
                        riposte === true && riposteable)

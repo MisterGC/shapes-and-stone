@@ -185,7 +185,7 @@ Item {
         if (how === "enemy" && enemy) {
             let p = game.player
             let base = Math.max(Balance.minDamage, Math.round(p.atk * Balance.bolt.damage) - enemy.def)
-            let shares = enemy.boss ? [Balance.lead.warden.chip] : [Balance.lead.guard, 1]
+            let shares = [Balance.lead.guard, 1]
             let allowed = enemy.lead && enemy.opening ? [Math.floor(base * Balance.lead.openingDamage)]
                 : enemy.lead ? shares.map(c => Math.max(Balance.minDamage, Math.round(base * c))) : [base]
             if (enemy.enemyType === "guardian")
@@ -1415,8 +1415,8 @@ Item {
     // (aiState "shoot"), which the person sees, not with its flight. The
     // times are the physics clock's, the game's own: a slow motion gives
     // it no more.
-    // A room's lead's strikes - not its crushing blows, not the Warden's -
-    // it meets with the shield and a riposte at Balance.pacing.person.block
+    // A room's lead's strikes - not its crushing blows, the Warden's too
+    // (issue #368) - it meets with the shield and a riposte at Balance.pacing.person.block
     // of them, in turn, the others with a parry (issue #365): it raises
     // the shield as it sees the wind-up and holds it until the blow lands,
     // a held block with no timing to miss; once its shield stopped the

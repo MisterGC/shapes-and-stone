@@ -320,8 +320,9 @@ PhysicsItem {
     property real _knockVy: 0
 
     // The target lock is focus (Balance.focus, issue #367): locked on a
-    // room's lead, not the Warden, the knight walks at the duel's pace
-    readonly property bool duelFocus: lockedOn && lockTarget.lead === true && lockTarget.boss !== true
+    // room's lead, the Warden too (issue #368), the knight walks at the
+    // duel's pace
+    readonly property bool duelFocus: lockedOn && lockTarget.lead === true
     // The knight's velocity walking at spd wu a second along (moveX,
     // moveY), y down as on screen: locked on a lead at most focus.walk,
     // and for every lock circling its target at most focus.circle degrees

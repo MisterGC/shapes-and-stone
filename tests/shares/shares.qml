@@ -31,10 +31,12 @@
 //   same blow, guard and whole, and its HP stays the host's.
 // Weak and normal enemies keep their fight: a swing on a normal grunt
 // takes all of its damage, and its blocked and landed strikes do nothing
-// to it. Last the Hollow Warden keeps today's stance (issue #368): a swing
-// takes lead.warden.chip of it and wears lead.warden.wear, a charged swing
-// in its recovery opens it ("heavy"), a blocked strike wears nothing, and
-// in an opening a swing takes lead.warden.openingDamage times it. Prints
+// to it. Last the Hollow Warden takes the shares as any lead (issue #368):
+// a swing into its guard takes lead.guard of it and wears lead.wear, one in
+// its rest or its retreat lands whole, a charged swing there too and opens
+// nothing, a blocked strike wears it by lead.blockWear, a landed one
+// steadies it, and in an opening a swing takes lead.openingDamage times
+// it. Prints
 // one PASS or FAIL line per check and exits with the number of failures.
 //
 //   QT_QPA_PLATFORM=offscreen qml -I <build>/bin/qml tests/shares/shares.qml
@@ -465,9 +467,9 @@ Window {
         e.halt()
     }
 
-    // The Warden keeps today's stance (issue #368)
+    // The Warden takes the shares as any lead (issue #368)
     function checkWarden(w) {
-        let l = Balance.lead, lw = l.warden
+        let l = Balance.lead
         let p = game.player
         w.dormant = false
         w.halted = false
@@ -479,26 +481,37 @@ Window {
         }
         place("chase")
         let r = swing(w, false)
-        let want = share(w, false, lw.chip)
-        check(r.lost === want && shownIs(r) && near(r.stance, 1 - lw.wear),
-              "the Warden takes a swing's chip: " + r.lost + " HP (lead.warden.chip " + lw.chip + " of " + base(w, false)
-              + " is " + want + "), the number shows " + r.shown.join() + ", its stance worn to " + r3(r.stance)
-              + " (lead.warden.wear " + lw.wear + ")")
+        let want = share(w, false, l.guard)
+        check(r.lost === want && shownIs(r) && near(r.stance, 1 - l.wear) && !r.opening,
+              "a swing into the Warden's guard takes " + r.lost + " HP (lead.guard " + l.guard + " of "
+              + base(w, false) + " is " + want + "), the number shows " + r.shown.join() + ", its stance worn to "
+              + r3(r.stance) + " (lead.wear " + l.wear + ")")
+        for (let state of ["recovery", "retreat"]) {
+            place(state)
+            let rs = swing(w, false)
+            place(state)
+            let h = swing(w, true)
+            check(rs.lost === base(w, false) && shownIs(rs) && h.lost === base(w, true) && !h.opening
+                  && h.causes.length === 0,
+                  "in its " + (state === "recovery" ? "rest" : "retreat") + " a swing lands whole (" + rs.lost
+                  + " of " + base(w, false) + "), a charged swing too (" + h.lost + " of " + base(w, true)
+                  + ") and opens nothing (" + (h.causes.join() || "nothing") + ")")
+        }
         place("chase")
         w._setStance(0.5)
         w.strikeMet("blocked")
         let blocked = w._stanceLeft
         w.strikeMet("hit")
-        check(near(blocked, 0.5) && near(w._stanceLeft, 0.5),
-              "its blocked and landed strikes leave its stance as it was (" + r3(blocked) + ", " + r3(w._stanceLeft) + ")")
-        place("recovery")
-        let h = swing(w, true)
-        check(h.causes.join() === "heavy" && h.opening && h.lost === base(w, true),
-              "a charged swing in its recovery opens it (" + (h.causes.join() || "nothing") + "), landing whole ("
-              + h.lost + " of " + base(w, true) + ")")
+        check(near(blocked, 0.5 - l.blockWear) && near(w._stanceLeft, Math.min(1, blocked + l.steady)),
+              "a blocked strike of its wears its stance to " + r3(blocked) + " (lead.blockWear " + l.blockWear
+              + "), a landed one steadies it to " + r3(w._stanceLeft) + " (lead.steady " + l.steady + ")")
+        place("chase")
+        w.halted = false
+        w.open("parry")
+        w.halted = true
         let o = swing(w, false)
-        check(o.lost === Math.floor(base(w, false) * lw.openingDamage) && shownIs(o),
-              "in its opening a swing takes " + o.lost + " HP (lead.warden.openingDamage " + lw.openingDamage
+        check(o.lost === Math.floor(base(w, false) * l.openingDamage) && shownIs(o),
+              "in its opening a swing takes " + o.lost + " HP (lead.openingDamage " + l.openingDamage
               + " times " + base(w, false) + ")")
         w.halt()
     }
