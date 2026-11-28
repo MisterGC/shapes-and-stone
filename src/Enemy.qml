@@ -146,10 +146,11 @@ PhysicsItem {
     property int tier: 1
     // A room's lead (Balance.lead, issue #271): its tough enemy. It takes
     // no knockback and no stagger; its stance, from 1 down to 0, wears
-    // under blows, and a parry, a perfect block, a charged swing into its
-    // recovery or a worn stance breaks it: opening is true for the long
-    // stagger that follows. In a session the host's lead keeps the stance
-    // and every screen shows it
+    // under blows and under its strikes a held shield stops, and a parry,
+    // a perfect block, a shot sent back or a worn stance breaks it (the
+    // Warden's a charged swing into its recovery too): opening is true for
+    // the long stagger that follows. In a session the host's lead keeps
+    // the stance and every screen shows it
     property bool lead: tier === 2
     property real stance: 1
     property bool opening: false
@@ -202,23 +203,44 @@ PhysicsItem {
     readonly property real aimYWu: yWu - bulk
     // How much faster than its table it plays, and a beat of its strings
     readonly property real speedUp: tempo * (phase === 2 ? Balance.boss.phase2Tempo : 1)
-    readonly property real beatLen: (boss ? Balance.boss.beat : Balance.lead.beat) / speedUp
+    readonly property real beatLen: (boss ? Balance.boss.beat : Balance.lead.beat) * pace / speedUp
+    // The duel pace (Balance.pace, issue #361): how many times slower than
+    // the table a room's lead - the Warden too, on its own beat and tempo
+    // (issue #368) - plays its side of a duel, the game's duelPaceFactor;
+    // 1 for every other enemy. Its wind-ups, feint holds and recoveries
+    // last pace times as long, it walks pace times slower, and against it
+    // the knight's parry and perfect-block windows are pace times as many
+    // steps: parryFrames, parryStart, perfectFrames and riposteFrames
+    readonly property real pace: lead && gameWorld && gameWorld.duelPaceFactor > 0
+                                 ? gameWorld.duelPaceFactor : 1
+    readonly property int parryFrames: Math.round(Balance.enemy.parryFrames * pace)
+    readonly property int parryStart: Math.round(Balance.lead.parryStart * pace)
+    readonly property int perfectFrames: Math.round(Balance.knight.perfectBlockFrames * pace)
+    // The riposte (Balance.lead.riposte, issue #365): whether a knight's
+    // swing right after its held shield stopped a strike of this enemy's
+    // is one - a room's lead's, the Warden's too (issue #368) -, and the
+    // physics steps it has to begin in
+    readonly property bool riposteable: lead
+    readonly property int riposteFrames: Math.round(Balance.lead.riposte.frames * pace)
     // The spawn hole it crawled out of, "gx,gy"; "" for one the dungeon
     // was built with (issue #157)
     property string fromHole: ""
     property real facingAngle: 0          // Guardian tracks player direction
     readonly property real shieldArc: Balance.enemy.shieldArc
-    readonly property real shieldRotSpeed: Balance.enemy.shieldTurnSpeed
+    readonly property real shieldRotSpeed: Balance.enemy.shieldTurnSpeed / pace
 
     // Stats, from the balance table; hp, atk and def are set on spawn
     readonly property var _typeStats: Balance.enemy[enemyType] || Balance.enemy.grunt
-    readonly property real chaseSpeed: _typeStats.chaseSpeed
-    readonly property real patrolSpeed: _typeStats.patrolSpeed
+    readonly property real chaseSpeed: _typeStats.chaseSpeed / pace
+    readonly property real patrolSpeed: _typeStats.patrolSpeed / pace
     property real _lungeSpeed: 0  // Calculated per attack
-    readonly property real windUpSpeed: Balance.enemy.windUpSpeed
-    readonly property real windUpDuration: Balance.enemy.windUp
-    // A lead's string's first wind-up: the Warden's its own (boss.countIn)
-    readonly property real countIn: boss ? Balance.boss.countIn : windUpDuration
+    readonly property real windUpSpeed: Balance.enemy.windUpSpeed / pace
+    readonly property real windUpDuration: Balance.enemy.windUp * pace
+    readonly property real crushWindUp: Balance.enemy.crushWindUp * pace
+    readonly property real shootWindUp: Balance.enemy.shootWindUp * pace
+    // A lead's string's first wind-up: the Warden's its own (boss.countIn),
+    // pace times as long as any lead's
+    readonly property real countIn: boss ? Balance.boss.countIn * pace : windUpDuration
     readonly property real lungeDuration: Balance.enemy.lungeDuration
     readonly property real lungeRange: Balance.enemy.lungeRange
     property int hp: Balance.enemy.tierHp[1]
@@ -229,7 +251,7 @@ PhysicsItem {
     // Spitter-specific
     readonly property real preferredDist: Balance.enemy.preferredDist
     readonly property real shootRange: Balance.enemy.shootRange
-    readonly property real kiteSpeed: Balance.enemy.kiteSpeed
+    readonly property real kiteSpeed: Balance.enemy.kiteSpeed / pace
     readonly property real shootCooldown: Balance.enemy.shootCooldown
     property real _shootTimer: 0
 
@@ -249,10 +271,24 @@ PhysicsItem {
     property int _lungeSteps: 0     // physics steps until the lunge lands
 
     // AI state: patrol, chase, telegraph, crush, lunge, stagger, recovery,
-    // kite, shoot, frozen (a knight's stun, Balance.stun)
+    // kite, shoot, frozen (a knight's stun, Balance.stun), retreat (a
+    // lead's after its string, Balance.lead.retreat), watch (a lead
+    // watching its room's other enemies fight, Balance.lead.watch)
     property string aiState: "patrol"
     // The state before the last change, for the lead's growl
     property string _wasState: "patrol"
+
+    // The room it was spawned in, an index of Game's rooms, -1 for none;
+    // set by Game as it spawns it
+    property int roomIndex: -1
+    // A room's lead watches (Balance.lead.watch, issue #366): it spots
+    // the knight while another enemy of its room still stands, and stands
+    // back instead of going for it - no string, no shot -, until the last
+    // of them falls or a blow lands on it; it steps forward then with its
+    // growl. Woken once it watches no more. The Warden never watches
+    readonly property bool watcher: lead && !boss
+    property bool _awake: false
+    readonly property bool watching: aiState === "watch"
 
     // The crushing blow (issue #80): a tough grunt or guardian winds one up
     // instead of a lunge at this share of its attacks - aiState "crush",
@@ -284,7 +320,7 @@ PhysicsItem {
         : ranged ? "#F2D13A" : "#FF8C00"
     // Seconds of a lunge after its first step until the parry window opens
     readonly property real _ringLunge: aiState === "shoot" || aiState === "bash" ? 0
-        : Math.max(0, lungeStepCount(_ringStep) - 1 - Balance.enemy.parryFrames) * _ringStep
+        : Math.max(0, lungeStepCount(_ringStep) - 1 - parryFrames) * _ringStep
     readonly property real ringProgress: {
         if (!ringShows) return 0
         if (parryWindow) return 1
@@ -297,7 +333,7 @@ PhysicsItem {
     // Seconds until the ring closes, of total
     function _ringLeft(total) {
         return remote ? total - _ringT
-            : aiState === "lunge" ? Math.max(0, _lungeSteps - Balance.enemy.parryFrames) * _ringStep
+            : aiState === "lunge" ? Math.max(0, _lungeSteps - parryFrames) * _ringStep
             : _attackTimer + _ringLunge
     }
     // A feint's wind-up is feintHold longer than its ring (base): the ring
@@ -352,9 +388,14 @@ PhysicsItem {
         opacity: 0.38
     }
 
-    // Tough enemy glow ring
+    // A lead retreats (Balance.lead.retreat): on every screen, from the
+    // replicated aiState; its look reads this
+    readonly property bool retreating: aiState === "retreat"
+
+    // Tough enemy glow ring; gone while a lead retreats, its guard down
     Rectangle {
-        visible: tier === 2 && !enemy.boss
+        objectName: "toughRing"
+        visible: tier === 2 && !enemy.boss && !enemy.retreating
         anchors.centerIn: parent
         width: parent.width * 1.4
         height: parent.height * 1.4
@@ -394,6 +435,39 @@ PhysicsItem {
     readonly property real _breath: aiState === "frozen" ? 0 : Math.sin(_lifeT * 2.1) * (1 - _speed)
     readonly property real _bob: Math.abs(Math.sin(_lifeT * 12)) * _speed
 
+    // Its body's colour, by its state (visual): on every screen, from the
+    // replicated aiState
+    readonly property color bodyColor: {
+        let isSpitter = enemyType === "spitter"
+        // The slinger's iron: grey steel, colder as it hunts
+        if (enemy.slinger && ["patrol", "chase", "kite", "recovery", "idle"].indexOf(enemy.aiState) >= 0) {
+            let iron = enemy.aiState === "patrol" || enemy.aiState === "idle" ? "#6E7A86"
+                : enemy.aiState === "chase" ? "#7F8C99" : "#93A1AE"
+            return tier === 0 ? Qt.darker(iron, 1.4) : tier === 2 ? Qt.lighter(iron, 1.2) : iron
+        }
+        let base
+        switch (enemy.aiState) {
+        // A lead's retreat dims it, its own colour whatever its kind
+        case "retreat": return Balance.lead.retreat.color
+        case "patrol": base = isSpitter ? "#6B8E4A" : "#8B3A3A"; break
+        case "chase": base = isSpitter ? "#7BA854" : "#CC4444"; break
+        case "circle": base = "#B84040"; break
+        case "kite": base = "#8EBB5A"; break
+        // A spitter winding up its shot turns warm yellow: an attack
+        // coming, like the melee telegraph, and far from its kiting green
+        case "shoot": base = "#F2D13A"; break
+        case "telegraph": base = "#FF8C00"; break
+        // A crushing blow winds up white-hot
+        case "crush": return Balance.crush.glow
+        case "lunge": base = "#FF4444"; break
+        case "stagger": base = "#666666"; break
+        // Frozen by a knight's stun: ice
+        case "frozen": base = Balance.stun.color; break
+        default: base = isSpitter ? "#6B8E4A" : "#8B3A3A"
+        }
+        return tier === 0 ? Qt.darker(base, 1.4) : tier === 2 ? Qt.lighter(base, 1.2) : base
+    }
+
     // Visual
     Rectangle {
         id: visual
@@ -413,34 +487,7 @@ PhysicsItem {
         // enemy round
         radius: enemy.slinger ? width * 0.22 : width * .5
         opacity: tier === 0 ? 0.6 : 1.0
-        color: {
-            let isSpitter = enemyType === "spitter"
-            // The slinger's iron: grey steel, colder as it hunts
-            if (enemy.slinger && ["patrol", "chase", "kite", "recovery", "idle"].indexOf(enemy.aiState) >= 0) {
-                let iron = enemy.aiState === "patrol" || enemy.aiState === "idle" ? "#6E7A86"
-                    : enemy.aiState === "chase" ? "#7F8C99" : "#93A1AE"
-                return tier === 0 ? Qt.darker(iron, 1.4) : tier === 2 ? Qt.lighter(iron, 1.2) : iron
-            }
-            let base
-            switch (enemy.aiState) {
-            case "patrol": base = isSpitter ? "#6B8E4A" : "#8B3A3A"; break
-            case "chase": base = isSpitter ? "#7BA854" : "#CC4444"; break
-            case "circle": base = "#B84040"; break
-            case "kite": base = "#8EBB5A"; break
-            // A spitter winding up its shot turns warm yellow: an attack
-            // coming, like the melee telegraph, and far from its kiting green
-            case "shoot": base = "#F2D13A"; break
-            case "telegraph": base = "#FF8C00"; break
-            // A crushing blow winds up white-hot
-            case "crush": return Balance.crush.glow
-            case "lunge": base = "#FF4444"; break
-            case "stagger": base = "#666666"; break
-            // Frozen by a knight's stun: ice
-            case "frozen": base = Balance.stun.color; break
-            default: base = isSpitter ? "#6B8E4A" : "#8B3A3A"
-            }
-            return tier === 0 ? Qt.darker(base, 1.4) : tier === 2 ? Qt.lighter(base, 1.2) : base
-        }
+        color: enemy.bodyColor
         Behavior on color { ColorAnimation { duration: 100 } }
 
         BodyShade {
@@ -540,12 +587,15 @@ PhysicsItem {
     // a frame turning slowly inside the hollow; its rim takes the
     // telegraph's colours as an enemy's body does. In phase 2 its core
     // glows in the hollow, above the darkness as the eyes are, and the
-    // frame turns faster. Dormant it is darker
+    // frame turns faster. Dormant it is darker; in its retreat (Balance.
+    // lead.retreat, issue #368) its rim dims to the retreat's colour and
+    // its stone darkens, its guard down
     readonly property color _wardenRim: {
         switch (aiState) {
         case "telegraph": return "#FF8C00"
         case "lunge": return "#FF4444"
         case "stagger": return "#666666"
+        case "retreat": return Balance.lead.retreat.color
         default: return dormant ? Qt.darker(Balance.boss.hexColor, 1.6) : Qt.lighter(Balance.boss.hexColor, 1.5)
         }
     }
@@ -572,7 +622,8 @@ PhysicsItem {
                     }
                     ctx.closePath()
                 }
-                let stone = enemy.dormant ? Qt.darker(Balance.boss.hexColor, 1.4) : Balance.boss.hexColor
+                let stone = enemy.dormant || enemy.retreating ? Qt.darker(Balance.boss.hexColor, 1.4)
+                    : Balance.boss.hexColor
                 let r = w * 0.5
                 // The hexagon, the hollow cut out of it
                 hex(r * 0.98)
@@ -642,6 +693,7 @@ PhysicsItem {
                 target: enemy
                 function on_WardenRimChanged() { wardenStone.requestPaint() }
                 function onDormantChanged() { wardenStone.requestPaint() }
+                function onRetreatingChanged() { wardenStone.requestPaint() }
                 function onCracksChanged() { wardenStone.requestPaint() }
                 function onWidthChanged() { wardenStone.requestPaint() }
             }
@@ -716,10 +768,11 @@ PhysicsItem {
         }
     }
 
-    // Squash on a hit, crouch while winding up, stretch into the lunge
+    // Squash on a hit, crouch while winding up, stretch into the lunge,
+    // sag in a lead's retreat
     property real _poseScale: !_fx ? 1
         : aiState === "telegraph" || aiState === "crush" || aiState === "shoot" || aiState === "bash" ? 0.8
-        : aiState === "lunge" ? 1.15 : 1
+        : aiState === "lunge" ? 1.15 : retreating ? Balance.lead.retreat.pose : 1
     Behavior on _poseScale { NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
     property real _squash: 1
     SequentialAnimation {
@@ -745,6 +798,9 @@ PhysicsItem {
         readonly property color eyeColor: slit ? "#BFE6FF" : spitter ? "#D8FF80"
             : enemy.aiState === "telegraph" || enemy.aiState === "crush" || enemy.aiState === "lunge"
             ? "#FFF2C0" : "#FFB040"
+        // In a lead's retreat they close to a slit and dim
+        readonly property real shut: enemy.retreating ? Balance.lead.retreat.eyes : 1
+        opacity: enemy.retreating ? Balance.lead.retreat.eyesOpacity : 1
         property real open: 1
         SequentialAnimation on open {
             loops: Animation.Infinite
@@ -761,7 +817,7 @@ PhysicsItem {
                 // Halo, then the eye itself
                 Rectangle {
                     width: enemy.width * (glowEyes.slit ? 0.6 : glowEyes.spitter ? 0.5 : 0.36)
-                    height: width * (glowEyes.slit ? 0.3 : 1) * (0.4 + 0.6 * glowEyes.open)
+                    height: width * (glowEyes.slit ? 0.3 : 1) * (0.4 + 0.6 * glowEyes.open) * glowEyes.shut
                     radius: height / 2
                     x: -width / 2; y: -height / 2
                     color: glowEyes.eyeColor
@@ -769,7 +825,7 @@ PhysicsItem {
                 }
                 Rectangle {
                     width: enemy.width * (glowEyes.slit ? 0.44 : glowEyes.spitter ? 0.18 : 0.13)
-                    height: width * (glowEyes.slit ? 0.14 : 1) * glowEyes.open
+                    height: width * (glowEyes.slit ? 0.14 : 1) * glowEyes.open * glowEyes.shut
                     radius: width / 2
                     x: -width / 2; y: -height / 2
                     color: glowEyes.eyeColor
@@ -960,12 +1016,15 @@ PhysicsItem {
         if (gameWorld && gameWorld.leadOpened) gameWorld.leadOpened(enemy)
     }
 
-    // Guardian shield arc
+    // Guardian shield arc; in a lead's retreat it hangs low, close in and
+    // faint: its guard is down
     Canvas {
         id: guardianShield
+        objectName: "guardianShield"
         visible: enemyType === "guardian" && aiState !== "stagger"
+        opacity: enemy.retreating ? Balance.lead.retreat.shieldOpacity : 1
         readonly property real shieldSize: enemy.width * 0.8
-        readonly property real orbitRadius: enemy.width * 0.5
+        readonly property real orbitRadius: enemy.width * (enemy.retreating ? Balance.lead.retreat.shieldOrbit : 0.5)
         readonly property real angleRad: facingAngle * Math.PI / 180
         width: shieldSize
         height: shieldSize
@@ -1040,11 +1099,22 @@ PhysicsItem {
         } else if (aiState !== "lunge") {
             crushing = false
         }
+        // A lead's retreat sighs, on every screen (Balance.lead.retreat)
+        if (aiState === "retreat" && gameWorld && gameWorld.playLeadRetreat)
+            gameWorld.playLeadRetreat(xWu, yWu)
         // A room's lead growls as it spots the knight: from its patrol into
-        // the hunt, on every screen (Balance.duel)
-        if (lead && _wasState === "patrol" && aiState !== "patrol" && aiState !== "idle"
+        // the hunt, on every screen (Balance.duel); one that watched
+        // (Balance.lead.watch) as it steps forward, none as it begins to
+        // watch
+        let hunts = lead && aiState !== "patrol" && aiState !== "idle" && aiState !== "watch"
+        if (hunts && (_wasState === "patrol" || _wasState === "watch")
                 && gameWorld && gameWorld.playLeadGrowl)
             gameWorld.playLeadGrowl(xWu, yWu)
+        // A lead that watched steps forward - its fodder down or a blow
+        // woke it: the knight of every screen locked on nothing locks on
+        // it (Balance.focus, issue #367)
+        if (hunts && _wasState === "watch" && !destroyed && gameWorld && gameWorld.leadSteppedForward)
+            gameWorld.leadSteppedForward(enemy)
         _wasState = aiState
         // A wind-up starts the parry ring: its length where the AI runs, a
         // count of steps where it is shown
@@ -1151,7 +1221,7 @@ PhysicsItem {
 
     // An attack runs on the physics steps, not on the AI's think ticks: a
     // telegraph lasts its wind-up to the step, and the parry window is open
-    // for exactly Balance.enemy.parryFrames steps (issue #35)
+    // for exactly parryFrames steps (issue #35)
     Connections {
         target: enemy.world
         enabled: !enemy.halted && !enemy.remote
@@ -1188,6 +1258,9 @@ PhysicsItem {
         case "recovery":
             // A rest of a string: the next beat when it is over
             if (_beat >= 0 && _attackTimer <= 0) _nextBeat("")
+            break
+        case "retreat":
+            _stepRetreat()
             break
         case "lunge":
             _stepLunge()
@@ -1269,7 +1342,7 @@ PhysicsItem {
             -_dirToTargetY * _lungeSpeed)
         _lungeSteps--
         if (_lungeSteps > 0) {
-            parryWindow = !crushing && _lungeSteps <= Balance.enemy.parryFrames
+            parryWindow = !crushing && _lungeSteps <= parryFrames
             return
         }
         parryWindow = false
@@ -1284,7 +1357,7 @@ PhysicsItem {
             return
         }
         aiState = "recovery"
-        attackCooldown = lead ? Balance.lead.recovery : Balance.enemy.recovery
+        attackCooldown = lead ? Balance.lead.recovery * pace : Balance.enemy.recovery
     }
 
     // ---- a lead's strings (Balance.lead, issue #272) ----
@@ -1292,7 +1365,8 @@ PhysicsItem {
     // level's attack rolls for i -1, so a seed plays the same fight.
     // punish: it strikes first, at a knight holding a charge within
     // lead.reach - its first wind-up enemy.minTelegraph; otherwise the
-    // first wind-up is the count-in, enemy.windUp (a shot's shootWindUp)
+    // first wind-up is the count-in, enemy.windUp (a shot's shootWindUp),
+    // each pace times as long
     function beginString(i, punish) {
         let list = Balance.lead.strings[enemyType] || []
         if (list.length === 0) return false
@@ -1342,9 +1416,9 @@ PhysicsItem {
             _dirToTargetY = dy / len
         }
         // A punishing blow comes at once: no feint
-        let hold = b === 2 && first !== "punish" ? l.feintHold / speedUp : 0
-        let w = first === "punish" ? Balance.enemy.minTelegraph
-            : first === "first" ? (shot ? Balance.enemy.shootWindUp : countIn) / speedUp
+        let hold = b === 2 && first !== "punish" ? l.feintHold * pace / speedUp : 0
+        let w = first === "punish" ? Balance.enemy.minTelegraph * pace
+            : first === "first" ? (shot ? shootWindUp : countIn) / speedUp
             : beatLen - (shot ? 0 : lungeDuration)
         if (shot) {
             body.linearVelocity = Qt.point(0, 0)
@@ -1357,14 +1431,46 @@ PhysicsItem {
             windUp(w, hold)
         }
     }
-    // The string is over: it recovers lead.recovery, then goes for the
-    // knight again; a spitter shoots again after its cooldown
+    // The string is over: it retreats (Balance.lead.retreat), the Warden
+    // too (issue #368), then goes for the knight again. A spitter shoots
+    // again after its cooldown
     function _endString() {
         _clearString()
         if (ranged) _shootTimer = shootCooldown
         body.linearVelocity = Qt.point(0, 0)
-        aiState = "recovery"
-        attackCooldown = Balance.lead.recovery
+        _retreat()
+    }
+    // The retreat (Balance.lead.retreat, issue #363): one beat of its pace,
+    // counted on the physics steps. It steps back along (_backX, _backY),
+    // back the way its last blow came - a lunge ends on the knight, so
+    // where the knight stands says little -, back wu over the first step
+    // of the beat, then stands; it strikes nobody until the beat is over,
+    // and goes for the knight then
+    property real _backX: 0
+    property real _backY: 0
+    property real _retreatLen: 0
+    function _retreat() {
+        let len = Math.sqrt(_dirToTargetX * _dirToTargetX + _dirToTargetY * _dirToTargetY)
+        _backX = len > 0.01 ? -_dirToTargetX / len : 0
+        _backY = len > 0.01 ? -_dirToTargetY / len : 0
+        _retreatLen = beatLen
+        _attackTimer = beatLen
+        attackCooldown = 0
+        aiState = "retreat"
+    }
+    function _stepRetreat() {
+        if (_attackTimer <= 0) {
+            body.linearVelocity = Qt.point(0, 0)
+            aiState = "chase"
+            _recalcChasePath()
+            return
+        }
+        let r = Balance.lead.retreat
+        let stepT = r.step * _retreatLen
+        let speed = stepT > 0 ? r.back / stepT : 0
+        // Negate Y for world-to-screen
+        body.linearVelocity = _retreatLen - _attackTimer < stepT - 1e-6
+            ? Qt.point(_backX * speed, -_backY * speed) : Qt.point(0, 0)
     }
     function _clearString() {
         _string = []
@@ -1379,8 +1485,9 @@ PhysicsItem {
                             || knight.actionState === 4 || knight.actionState === 5)
     }
     // Whether a lead strikes first: at its knight, in sight within
-    // lead.reach, holding a charge, as soon as it may attack - in a rest
-    // of a string too, not in its recovery after one
+    // lead.reach, holding a charge, as soon as it may attack - not in a
+    // rest of a string, its recovery or its retreat (issue #363), the
+    // Warden's too (issue #368)
     function _punishes(dist, canSee) {
         return lead && canSee && attackCooldown <= 0 && dist <= Balance.lead.reach + bulk
             && _holdsCharge(target)
@@ -1473,6 +1580,11 @@ PhysicsItem {
         case "patrol":
             if (canSee && dist <= Balance.enemy.sightRange) {
                 console.log("[Enemy] Spotted player!")
+                if (_watches()) {
+                    _watch()
+                    break
+                }
+                if (watcher) _awake = true
                 aiState = "chase"
                 _recalcChasePath()
             } else if (followPath.wpsWu.length === 0) {
@@ -1530,6 +1642,16 @@ PhysicsItem {
                     _pathRecalcTimer = Balance.enemy.repathInterval
                 }
             }
+            break
+
+        case "watch":
+            // A lead watching its room's other enemies fight: it steps
+            // forward once the last of them is down
+            if (!_watches()) {
+                _stepForward()
+                break
+            }
+            _standBack(dx, dy, dist, dt)
             break
 
         case "circle":
@@ -1607,7 +1729,7 @@ PhysicsItem {
             // Shoot when cooldown ready
             if (_shootTimer <= 0 && dist <= shootRange) {
                 _shootTimer = shootCooldown
-                _attackTimer = telegraphTime(Balance.enemy.shootWindUp)
+                _attackTimer = telegraphTime(shootWindUp)
                 aimShot(target)
                 aiState = "shoot"
             }
@@ -1650,13 +1772,10 @@ PhysicsItem {
 
         case "recovery":
             // After an attack, or a rest of a string (_stepAttack runs
-            // it), which a knight charging in reach cuts short
+            // it), which stands its beat whatever the knight does, the
+            // Warden's too (issue #363, #368)
             body.linearVelocity = Qt.point(0, 0)
             if (enemyType === "guardian") _lerpFacing(dy, dx, dt)
-            if (_beat >= 0 && _punishes(dist, canSee)) {
-                beginString(-1, true)
-                break
-            }
             if (attackCooldown <= 0 && _beat < 0)
                 aiState = "chase"
             break
@@ -1664,14 +1783,14 @@ PhysicsItem {
     }
 
     // Winds up a lunge of seconds, or now and then a crushing blow of
-    // Balance.enemy.crushWindUp; the roll is the level's, so a seed plays
+    // crushWindUp; the roll is the level's, so a seed plays
     // the same fight. A feint holds hold seconds more; a crushing blow is
     // no feint
     function windUp(seconds, hold) {
         let crush = crushChance > 0 && gameWorld && gameWorld.rollAttack
             && gameWorld.rollAttack() < crushChance
         feintHold = crush || !(hold > 0) ? 0 : hold
-        _attackTimer = telegraphTime(crush ? Balance.enemy.crushWindUp : seconds) + feintHold
+        _attackTimer = telegraphTime(crush ? crushWindUp : seconds) + feintHold
         windUps++
         aiState = crush ? "crush" : "telegraph"
     }
@@ -1683,6 +1802,42 @@ PhysicsItem {
         while (diff < -180) diff += 360
         let maxRot = shieldRotSpeed * dt
         facingAngle += Math.max(-maxRot, Math.min(maxRot, diff))
+    }
+
+    // ---- a lead watching (Balance.lead.watch, issue #366) ----
+    // Whether it watches now: a room's lead, no Warden, never woken, with
+    // another enemy of its room still standing (Game.roomFellows)
+    function _watches() {
+        return watcher && !_awake && roomIndex >= 0 && !!gameWorld && !!gameWorld.roomFellows
+            && gameWorld.roomFellows(enemy) > 0
+    }
+    function _watch() {
+        followPath.running = false
+        body.linearVelocity = Qt.point(0, 0)
+        aiState = "watch"
+    }
+    // It stands, facing the knight; a knight within watch.keep wu it backs
+    // away from at its patrol speed
+    function _standBack(dx, dy, dist, dt) {
+        if (enemyType === "guardian") _lerpFacing(dy, dx, dt)
+        let w = Balance.lead.watch
+        if (dist >= w.keep || dist < 0.01) {
+            body.linearVelocity = Qt.point(0, 0)
+            return
+        }
+        // Negate Y for world-to-screen
+        body.linearVelocity = Qt.point(-dx / dist * patrolSpeed, dy / dist * patrolSpeed)
+    }
+    // Its watch is over: it goes for the knight, woken for good, and
+    // growls (onAiStateChanged)
+    function _stepForward() {
+        _awake = true
+        body.linearVelocity = Qt.point(0, 0)
+        _unseenT = 0
+        if (target) _lastKnownTargetPos = _centreOf(target)
+        aiState = "chase"
+        _recalcChasePath()
+        console.log("[Enemy] The lead steps forward")
     }
 
     // The knight out of sight, the hunt is over: back to the patrol
@@ -1758,13 +1913,17 @@ PhysicsItem {
             let dist = Math.sqrt(dx * dx + dy * dy)
             if (dist < Balance.enemy.lungeHitRange + bulk) {
                 let result = target.takeDamage(atk, xWu, yWu, widthWu, crushing,
-                                               _dirToTargetX, _dirToTargetY)
+                                               _dirToTargetX, _dirToTargetY, perfectFrames)
                 // A blocked blow throws it back, a perfect block staggers
                 // it, a crushing blow's for the full stagger; the knight
                 // sounds its own block or hurt, so the lunge plays nothing
                 // here
                 if (result === "blocked") recoil(target)
                 if (result === "perfect") perfectBlocked()
+                strikeMet(result)
+                // A lead's blow the held shield stopped: a riposte's
+                // window opens (Balance.lead.riposte, issue #365)
+                if (result === "blocked" && target.riposteOpen) target.riposteOpen(enemy)
                 if (result !== "hit") return
                 console.log("[Enemy] Lunge hit! Dealt", atk, "damage")
             }
@@ -1808,12 +1967,13 @@ PhysicsItem {
         // A slinger's shot is a metal ball, from its centre (Balance.ball)
         if (slinger) {
             if (gameWorld && gameWorld.spawnBall)
-                gameWorld.spawnBall(centreXWu, centreYWu, _dirToTargetX, _dirToTargetY, atk)
+                gameWorld.spawnBall(centreXWu, centreYWu, _dirToTargetX, _dirToTargetY, atk, perfectFrames, enemy)
             return
         }
         if (gameWorld && gameWorld.spawnProjectile) {
             let half = Balance.projectile.size / 2
-            gameWorld.spawnProjectile(centreXWu - half, centreYWu + half, _dirToTargetX, _dirToTargetY, atk)
+            gameWorld.spawnProjectile(centreXWu - half, centreYWu + half, _dirToTargetX, _dirToTargetY, atk,
+                                      perfectFrames, enemy)
             if (gameWorld.playSpitShot) gameWorld.playSpitShot(xWu, yWu)
             console.log("[Enemy] Spitter fired projectile!")
         }
@@ -1930,11 +2090,33 @@ PhysicsItem {
     // worn stance breaks. A bolt's (spare) wears it, but never below one
     // wear, so it never breaks it (Balance.bolt)
     function _wearStance(heavy, spare) {
+        let w = Balance.lead
+        let left = _stanceLeft - (heavy === true ? w.heavyWear : w.wear)
+        if (spare === true) left = Math.max(left, Math.min(_stanceLeft, w.wear))
+        _wear(left)
+    }
+    function _wear(left) {
         _stanceRest = 0
-        let left = _stanceLeft - (heavy === true ? Balance.lead.heavyWear : Balance.lead.wear)
-        if (spare === true) left = Math.max(left, Math.min(_stanceLeft, Balance.lead.wear))
         _setStance(left)
         if (_stanceLeft <= 1e-6) open("worn")
+    }
+    // What a knight made of a strike of its - a lunge, a shot or a metal
+    // ball -, result as Player.takeDamage says it (issue #364): a held
+    // shield that stopped it ("blocked")
+    // wears a lead's stance by Balance.lead.blockWear, and a worn one
+    // breaks; a strike that hit the knight steadies it, Balance.lead.steady
+    // of it back, the Warden's too (issue #368). A perfect block opens it
+    // (perfectBlocked). Where it is remote the host applies it, and every
+    // screen shows the stance
+    function strikeMet(result) {
+        if (!lead || opening || destroyed) return
+        if (result !== "blocked" && result !== "hit") return
+        if (remote) {
+            if (gameWorld) gameWorld.strikeEnemy(enemy, {kind: "met", result: result})
+            return
+        }
+        if (result === "blocked") _wear(_stanceLeft - Balance.lead.blockWear)
+        else _setStance(_stanceLeft + Balance.lead.steady)
     }
     // No blow for regenDelay seconds: the stance comes back
     function _restStance(dt) {
@@ -1943,14 +2125,21 @@ PhysicsItem {
             _setStance(_stanceLeft + Balance.lead.regen * dt)
     }
     // Whether a blow breaks a lead's stance, judged on the striker's
-    // screen: a parry, or a charged swing while it recovers from its
-    // lunge (the whirlwind's blows are heavy too). Its cause, or "" for a
-    // blow that does not
+    // screen: a parry. A charged swing in a rest or the retreat lands
+    // whole and opens nothing (issue #364), on the Warden too (issue
+    // #368). Its cause, or "" for a blow that does not
     function _opens(heavy, parried) {
         if (!lead || opening) return ""
         if (parried === true) return "parry"
-        if (heavy === true && aiState === "recovery") return "heavy"
         return ""
+    }
+    // The share of a blow a lead takes outside an opening, by the moment it
+    // lands in, judged on the striker's screen as the number over it shows
+    // it (Balance.lead, issue #364): guard of it into its guard, all of it
+    // in a rest of its string, its recovery or its retreat, the Warden as
+    // any lead (issue #368)
+    function leadShare() {
+        return aiState === "recovery" || aiState === "retreat" ? 1 : Balance.lead.guard
     }
 
     function onCollision(other) {}
@@ -1967,22 +2156,26 @@ PhysicsItem {
 
     // What a blow of amount from (attackerX, attackerY) does: the damage
     // and whether a guardian's shield took it. A heavy blow (the knight's
-    // charged swing) goes through the shield. On a lead (Balance.lead) a
+    // charged swing) goes through the shield, and a lead's retreat has it
+    // down (Balance.lead.retreat). On a lead (Balance.lead) a
     // blow in an opening does openingDamage times as much, the one that
-    // opens it (opens, its cause) all of it, any other chip of it
-    function _blow(amount, attackerX, attackerY, heavy, opens) {
+    // opens it (opens, its cause) all of it, a riposte (whole,
+    // Balance.lead.riposte) all of it and past the shield, any other its
+    // share by the moment it lands in (leadShare)
+    function _blow(amount, attackerX, attackerY, heavy, opens, whole) {
         let finalDamage = Math.max(Balance.minDamage, amount - def)
         // Guardian frontal shield
         let blocked = false
-        if (enemyType === "guardian" && aiState !== "stagger" && aiState !== "frozen" && heavy !== true
+        if (enemyType === "guardian" && aiState !== "stagger" && aiState !== "frozen"
+            && aiState !== "retreat" && heavy !== true && whole !== true
             && attackerX !== undefined && _isShieldFacing(attackerX, attackerY)) {
             finalDamage = Math.floor(finalDamage * Balance.enemy.blockedShare)
             blocked = true
         }
         if (lead && opening)
             finalDamage = Math.floor(finalDamage * Balance.lead.openingDamage)
-        else if (lead && !opens)
-            finalDamage = Math.max(Balance.minDamage, Math.round(finalDamage * Balance.lead.chip))
+        else if (lead && !opens && whole !== true)
+            finalDamage = Math.max(Balance.minDamage, Math.round(finalDamage * leadShare()))
         return {damage: finalDamage, blocked: blocked}
     }
 
@@ -1994,10 +2187,13 @@ PhysicsItem {
     // The descent intro holds the world: no blow lands (issue #316)
     function _held() { return !!gameWorld && gameWorld.introHeld === true }
     // This node's knight struck the enemy; heavy for its charged swing,
-    // parried for a swing into its parry window. This screen judges
-    // whether the blow breaks a lead's stance. Returns the damage it does
-    function takeDamage(amount, attackerX, attackerY, heavy, parried) {
-        return _struck(amount, attackerX, attackerY, heavy, _opens(heavy, parried))
+    // parried for a swing into its parry window, riposte for a riposte
+    // (Balance.lead.riposte, issue #365), which lands whole on a lead,
+    // the Warden too (issue #368). This screen judges whether the blow
+    // breaks a lead's stance. Returns the damage it does
+    function takeDamage(amount, attackerX, attackerY, heavy, parried, riposte) {
+        return _struck(amount, attackerX, attackerY, heavy, _opens(heavy, parried), false,
+                       riposte === true && riposteable)
     }
     // A shot this node's knight sent back with a perfect block hit it
     // (Balance.projectile, issue #283), or a metal ball its shield bounced
@@ -2015,20 +2211,21 @@ PhysicsItem {
     }
     // This node's knight's blow, opens the cause it breaks a lead's
     // stance with, or ""; spare for a bolt's, which wears it but never
-    // breaks it
-    function _struck(amount, attackerX, attackerY, heavy, opens, spare) {
+    // breaks it; whole for a riposte's, which lands whole
+    function _struck(amount, attackerX, attackerY, heavy, opens, spare, whole) {
         if (_held()) return 0
         if (dormant) return _glance(attackerX, attackerY)
-        if (!remote) return _takeBlow(amount, attackerX, attackerY, "", heavy, opens, spare)
+        if (!remote) return _takeBlow(amount, attackerX, attackerY, "", heavy, opens, spare, whole)
         // Remote: the hit looks and counts here, the host applies it
-        let b = _blow(amount, attackerX, attackerY, heavy, opens)
+        let b = _blow(amount, attackerX, attackerY, heavy, opens, whole)
         let hdx = attackerX !== undefined ? xWu - attackerX : 0
         let hdy = attackerY !== undefined ? yWu - attackerY : 0
         if (gameWorld) {
             gameWorld.countFight("dealt", b.damage)
             gameWorld.impact(_hitKind(b.blocked, heavy), xWu, yWu, hdx, hdy, visual.color)
             gameWorld.strikeEnemy(enemy, {kind: "damage", amount: amount, x: attackerX, y: attackerY,
-                                          heavy: heavy === true, opens: opens, spare: spare === true})
+                                          heavy: heavy === true, opens: opens, spare: spare === true,
+                                          whole: whole === true})
         }
         hitFlashAnimation.restart()
         if (_fx) hitSquash.restart()
@@ -2046,26 +2243,32 @@ PhysicsItem {
 
     // Host: the knight of node byId struck the enemy; that node drew the
     // hit and counted it, and judged whether it opens a lead (opens);
-    // spare for a bolt's blow
-    function takeRemoteBlow(amount, attackerX, attackerY, byId, heavy, opens, spare) {
-        _takeBlow(amount, attackerX, attackerY, byId, heavy, opens || "", spare === true)
+    // spare for a bolt's blow, whole for a riposte's
+    function takeRemoteBlow(amount, attackerX, attackerY, byId, heavy, opens, spare, whole) {
+        _takeBlow(amount, attackerX, attackerY, byId, heavy, opens || "", spare === true,
+                  whole === true && riposteable)
     }
 
     // A blow from this node's knight (byId "") or another node's; opens
     // the cause it breaks a lead's stance with, or ""; spare for a bolt's,
-    // which wears a lead's stance but never breaks it
-    function _takeBlow(amount, attackerX, attackerY, byId, heavy, opens, spare) {
+    // which wears a lead's stance but never breaks it; whole for a
+    // riposte's, which lands whole (Balance.lead.riposte)
+    function _takeBlow(amount, attackerX, attackerY, byId, heavy, opens, spare, whole) {
         // Asleep, the Warden's stone takes nothing: its fight begins when
         // its room shuts, not with a blow from a knight its room let in
         // while another waits outside
         if (dormant || _held()) return 0
         if (opens && (!lead || opening)) opens = ""
-        let b = _blow(amount, attackerX, attackerY, heavy, opens)
+        let b = _blow(amount, attackerX, attackerY, heavy, opens, whole)
         let finalDamage = b.damage
         let blocked = b.blocked
         let own = byId === ""
 
         hp = Math.max(0, hp - finalDamage)
+        // A blow wakes a lead watching, or one patrolling, for good
+        // (Balance.lead.watch)
+        if (watcher) _awake = true
+        if (aiState === "watch") _stepForward()
         if (gameWorld && own) gameWorld.countFight("dealt", finalDamage)
         console.log("[Enemy] Took", finalDamage, "damage, HP:", hp, blocked ? "(blocked)" : "")
         hitFlashAnimation.restart()

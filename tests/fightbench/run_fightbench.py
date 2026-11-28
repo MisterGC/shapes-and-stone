@@ -14,11 +14,11 @@ intensity).
 
 Usage:
   run_fightbench.py [--loader <clayliveloader>] [--seed 424242]
-                    [--answer mix|block|parry|perfect|heavy|whirlwind|stun|bolt|charge|masher|skilled|person]
-                    [--room mixed|flow|duel|guardianduel|spitterduel|ballduel|boss] [--sword N] [--boots N]
+                    [--answer mix|block|parry|perfect|heavy|whirlwind|stun|bolt|charge|masher|skilled|person|shield]
+                    [--room mixed|flow|duel|guardianduel|spitterduel|ballduel|watchduel|boss] [--sword N] [--boots N]
                     [--special whirlwind|stun|bolt]
                     [--depth 0 | --danger 0.0] [--max-seconds 180] [--json out.json]
-  run_fightbench.py --pacing [--check] [--rooms flow duel guardianduel spitterduel ballduel boss]
+  run_fightbench.py --pacing [--check] [--rooms flow duel guardianduel spitterduel ballduel watchduel boss]
                     [--depths 0 2 4] [--answers charge masher skilled person] [--boots N] [--jobs N]
                     [--specials whirlwind stun bolt] [--json out.json]
 
@@ -44,13 +44,18 @@ The pacing pilots: "charge" holds a full charge
 and lets go at the nearest enemy, "masher" clicks, "skilled" parries,
 perfect-blocks - crushing blows and shots, which it sends back - and
 strikes in openings, "person" plays as "skilled" with a person's reaction
-time and misses (Balance.pacing.person, issue #315); --special gives it a
+time and misses (Balance.pacing.person, issue #315), and meets
+Balance.pacing.person.block of a lead's strikes with a held shield and a
+riposte (Balance.lead.riposte, issue #365); each report counts the
+ripostes, the person's among its answers; --special gives it a
 special it fires with the same reaction and misses, paid from the
 knight's own mana (issue #344). --room is who stands in the fight room: "mixed" its usual lineup (Balance.spawn.fightRoom), "flow" fodder
 only, "duel" a room's lead alone, a grunt, "guardianduel" a guardian lead
 alone (issue #288), "spitterduel" a spitter lead alone (issue #315),
 "ballduel" a slinger lead alone, the lead whose metal balls bounce off the
-walls and the shields (issue #322), and "boss" the Hollow Warden alone, its
+walls and the shields (issue #322), "watchduel" a grunt lead and fodder in
+front of it, which it watches fight until the last of them is down
+(Balance.lead.watch, issue #366), and "boss" the Hollow Warden alone, its
 adds coming in its phase 2 (Balance.pacing, Balance.boss). --sword is the
 knight's sword level: by default 0 in the mixed room and in flow and duel
 the one a knight usually has at that depth. --boots is the level of the
@@ -80,7 +85,8 @@ Balance.pacing.bossDepths instead (2, 5 and 8, the Warden's first three
 appearances) unless --depths is given, and at each of them "skilled"
 kills the Warden within bossSkilled seconds of its engagement and does
 not fall, "masher" and "charge" fall or take at least bossSlow times as
-long. The skilled pilot steps out of a floor zone of the Warden's while
+long, and the person fells it in bossExchanges exchanges and stands
+(issue #368). The skilled pilot steps out of a floor zone of the Warden's while
 it warns. In every boss fight the Warden's wind-ups and strikes play its
 toll and nothing screams before its adds come; in no flow or duel fight
 is its toll heard (issue #287). No band checks the spitter duel or the
@@ -96,8 +102,27 @@ wall. The
 person's fights get no band either: a section of their own says of each
 whether the person won - cleared the room without falling - and in how
 many seconds, or how it lost, with its answers and misses (issue #315);
---check tests its own rule instead: its misses over all its fights lie
-within Balance.pacing.person.missSlack of its share. Unless --answers is
+--check tests its own rules instead: its misses over all its fights lie
+within Balance.pacing.person.missSlack of its share, and in the duel with
+a grunt and with a guardian lead, at each depth, it fells the lead in
+Balance.pacing.personExchanges exchanges - strings of the lead's in which
+it wound up a blow - and stands (issue #364). Each duel's report has the
+lead's exchanges and the HP it lost by the moment the blow landed in:
+its guard, a rest, its retreat or an opening. In the duel with a grunt
+and with a guardian lead "masher" takes at least Balance.pacing.mashSlow
+times as long to kill the lead as "skilled" and the person do, or falls
+(issue #364). Unless --answers is
+given, the run also plays "shield" in the watch duel at each depth, the
+shield-and-riposte pilot (issue #366): it holds the shield through a
+lead's string, ripostes every blow the shield stopped, steps out of a
+crushing blow's reach instead of blocking it - a crushing blow breaks a
+held shield -, and never times a perfect block or a parry; it leaves a
+watching lead alone and fights the fodder first. No band holds it;
+--check tests the watch duel instead: the lead watched from the start,
+stepped forward within a think of the last fodder's fall and not
+before, growled once as it did, the song's state is the duel part from
+then to its fall, and the lead fell while the knight stood, with no
+perfect block and no parry and a riposte at least. Unless --answers is
 given, the run also plays "stun" in the flow and the duel room at its
 first depth, banded by no table; --check tests the stun on them (issue
 #318): in the flow fight it froze enemies, each frozen span lasted
@@ -113,12 +138,13 @@ the sword's reach, deals Balance.bolt.damage times atk less its defense,
 one with nothing in line flies Balance.bolt.reach and ends, an enemy just
 past it unhurt, and one shot at the room's wall 5 wu off stops there; in
 the fights it hit enemies, each hit dealt the damage the table allows - a
-chip of it on a lead's stance, a guardian's shield's share from its front
--, some from out of the sword's reach, no bolt flew past its reach, every
-bolt that ended at a wall ended at the room's wall and none outside the
-room; and in the spitter duel the masher with the bolt takes at least
-Balance.pacing.duelSlow seconds to kill the lead, or falls, as the masher
-must in a duel. It also enters the combo by hand in the flow room
+lead's share of it by the moment it landed in (Balance.lead), a guardian's
+shield's share from its front -, some from out of the sword's reach, no
+bolt flew past its reach, every bolt that ended at a wall ended at the
+room's wall and none outside the room; and in the spitter duel the masher
+with the bolt takes at least Balance.pacing.mashSlow times as long to kill
+the lead as "skilled" and the person do there, or falls, as the masher
+must in a duel (issue #364). It also enters the combo by hand in the flow room
 (Sandbox.tryCombo, issue #320): for each special the knight's moves away
 from its aim, then towards it, as a pilot walks, and the special's button
 at once, then the same with the button later than Balance.combo.window;
@@ -157,7 +183,7 @@ from collections import Counter
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ANSWERS = ("mix", "block", "parry", "perfect", "heavy", "whirlwind", "stun", "bolt", "charge",
-           "masher", "skilled", "person")
+           "masher", "skilled", "person", "shield")
 PILOTS = ("charge", "masher", "skilled", "person")
 # The pilot that plays like a person (issue #315): reported, not banded
 PERSON = "person"
@@ -173,6 +199,10 @@ BOLT = "bolt"
 # first depth of a pacing run, and in the boss room at the first boss depth
 SPECIALS = ("whirlwind", "stun", "bolt")
 SPECIAL_ROOMS = ("flow", "duel", "guardianduel", "spitterduel", "ballduel", "boss")
+# The shield-and-riposte pilot (issue #366): judged by check_watch alone, in
+# the watch duel at each depth of a pacing run
+SHIELD = "shield"
+WATCH = "watchduel"
 
 
 def pilot(r):
@@ -526,7 +556,8 @@ TIERS = ("weak", "normal", "tough")
 # alone and a guardian lead alone (Balance.pacing.duel, .guardianDuel); the
 # spitter lead's duel (.spitterDuel, issue #315) has none
 # the slinger's (.ballDuel, issue #322) has none either: check_ball tests it
-ROOMS = ("flow", "duel", "guardianduel", "spitterduel", "ballduel", "boss")
+# the watch duel (.watchDuel, issue #366) none: check_watch tests it
+ROOMS = ("flow", "duel", "guardianduel", "spitterduel", "ballduel", "watchduel", "boss")
 DUELS = ("duel", "guardianduel")
 
 
@@ -551,7 +582,8 @@ def describe(r):
                 + ", ".join(f"{k} {n}" for k, n in sorted(how.items())) + ")")
     lines = [f"{r['room']} depth {r['depth']} sword {r['sword']}{boots_tag(r)} {pilot(r)}: "
              f"{r['outcome']} after {r['seconds']:.2f} s, damage taken {r['damageTaken']}, "
-             f"openings {r['openings']}, cancelled charges {r['cancelledCharges']}, "
+             f"openings {r['openings']}, ripostes {r.get('ripostes', 0)}, "
+             f"cancelled charges {r['cancelledCharges']}, "
              f"engaged {r['engagedSeconds']:.2f} s, shots sent back {r.get('shotsBack', 0)} "
              f"({r.get('shotBackHits', 0)} hit){stun}"]
     balls = r.get("balls") or []
@@ -566,12 +598,25 @@ def describe(r):
         opened = e.get("opened") or {}
         by = (" (" + ", ".join(f"{c} {n}" for c, n in sorted(opened.items())) + ")") if opened else ""
         lead = ", lead" if e.get("lead") else ""
+        watched = (f", watched from {fmt_s(e['watchedAt'])}, stepped forward at {fmt_s(e.get('steppedAt'))}"
+                   if e.get("watchedAt") is not None else "")
         lines.append(f"  {e['type']} ({TIERS[e['tier']]}{lead}, {e['hp']} HP): hits {e['hits']}, "
                      f"ttk {fmt_s(e['ttk'])} from its first hit, {fmt_s(e['ttkEngaged'])} "
-                     f"from engaging, died at {fmt_s(e['diedAt'])}, openings {e['openings']}{by}")
+                     f"from engaging, died at {fmt_s(e['diedAt'])}, openings {e['openings']}{by}{watched}")
+        # A lead's exchanges and the HP it lost by the moment (issue #364)
+        if e.get("lead") and e.get("strings") is not None:
+            dealt = e.get("dealtBy") or {}
+            lines.append(f"    exchanges {e.get('exchanges', 0)} of {len(e['strings'])} strings; HP lost "
+                         + ", ".join(f"{k} {dealt.get(k, 0)}" for k in ("guard", "rest", "retreat", "opening")))
     person = r.get("person")
     if person:
         lines.append(f"  the person: {answers_line(person)}")
+    shield = r.get("shield")
+    if shield:
+        lines.append(f"  the shield pilot: {shield['ripostes']} ripostes swung, {r.get('ripostes', 0)} landed, "
+                     f"{r.get('blocks', 0)} blocks, {r.get('perfectBlocks', 0)} perfect blocks, "
+                     f"{r.get('parries', 0)} parries, stepped out of {shield['crushesStepped']} crushing blows, "
+                     f"{r.get('crushed', 0)} crushed it")
     boss = r.get("boss")
     if boss:
         lines.append(f"  the Warden: {boss['stage']}, phase 2 from {fmt_s(boss['phase2At'])}, "
@@ -608,10 +653,12 @@ def answers_line(person):
     """The person's answers and misses (issue #315) as text"""
     a, m = person["answers"], person["missed"]
     fastest = person.get("fastest")
-    kinds = ("parry", "perfect", "shot") + (("special",) if "special" in a else ())
+    kinds = ("parry", "perfect", "shot") + tuple(k for k in ("riposte", "special") if k in a)
+    blocks = person.get("blocks")
     return (f"missed {sum(m.values())} of {sum(a.values())} answers ("
             + ", ".join(f"{k} {m[k]}/{a[k]}" for k in kinds)
-            + "), fastest answer " + ("-" if fastest is None else f"{fastest:.3f} s")
+            + ")" + ("" if blocks is None else f", {blocks} strikes met with the shield")
+            + ", fastest answer " + ("-" if fastest is None else f"{fastest:.3f} s")
             + f" after it began (reaction {person['reaction']} s, miss {person['miss']})")
 
 
@@ -683,6 +730,48 @@ def person_lines(results):
         if not won:
             what += f"; why: {why_lost(r)}"
         out.append((won, f"{tag}: {what}; {answers_line(r['person'])}"))
+    return out
+
+
+# The duels whose lead's HP is set by the person's exchanges (issue #364)
+MELEE_DUELS = ("duel", "guardianduel")
+
+
+def check_person_exchanges(results, bands):
+    """(ok, line) per duel with a melee lead the person played with no
+    special (issue #364): it fells the lead in personExchanges exchanges,
+    strings of the lead's in which it wound up a blow, and stands"""
+    lo, hi = bands["personExchanges"]
+    out = []
+    for r in results:
+        if r["answer"] != PERSON or r.get("special") or r["room"] not in MELEE_DUELS:
+            continue
+        lead = next((e for e in r["enemies"] if e.get("lead")), None)
+        n = lead.get("exchanges") if lead else None
+        ok = r["outcome"] == "cleared" and n is not None and lo <= n <= hi
+        what = f"{n} exchanges" if n is not None else "no lead"
+        out.append((ok, f"{r['room']} depth {r['depth']} person: fells the lead in {lo}-{hi} exchanges "
+                        f"and stands ({what}, {r['outcome']}, {fmt_s(lead['ttkEngaged'] if lead else None)})"))
+    return out
+
+
+def check_person_warden(results, bands):
+    """(ok, line) per boss fight the person played with no special at one
+    of bossDepths (issue #368): it fells the Warden in bossExchanges
+    exchanges, strings of the Warden's in which it wound up a blow, and
+    stands"""
+    lo, hi = bands["bossExchanges"]
+    out = []
+    for r in results:
+        if (r["answer"] != PERSON or r.get("special") or r["room"] != "boss"
+                or r["depth"] not in bands["bossDepths"]):
+            continue
+        w = next((e for e in r["enemies"] if e["type"] == "warden"), None)
+        n = w.get("exchanges") if w else None
+        ok = r["outcome"] == "cleared" and n is not None and lo <= n <= hi
+        what = f"{n} exchanges" if n is not None else "no Warden"
+        out.append((ok, f"boss depth {r['depth']} sword {r['sword']} person: fells the Warden in {lo}-{hi} "
+                        f"exchanges and stands ({what}, {r['outcome']}, {fmt_s(w['ttkEngaged'] if w else None)})"))
     return out
 
 
@@ -801,14 +890,35 @@ def check_stun(results, step=1 / 60):
     return out
 
 
+def lead_time(r):
+    """Seconds from a fight's lead engaging to its death, None alive"""
+    leads = [e for e in r["enemies"] if e["tier"] == 2] or r["enemies"]
+    return leads[0]["ttkEngaged"]
+
+
+def answering_time(results, room, depth, slow):
+    """(least, text) for a pilot that should be slow in the duel room at
+    depth (issue #364): slow times the longest "skilled" and the person
+    (no special) took to kill its lead there, None when neither did, and
+    their times as text"""
+    them = [r for r in results if r["room"] == room and r["depth"] == depth
+            and (r["answer"] == "skilled" or r["answer"] == PERSON and not r.get("special"))]
+    times = {r["answer"]: lead_time(r) for r in them}
+    done = [t for t in times.values() if t is not None]
+    least = max(done) * slow if done else None
+    took = ", ".join(f"{p} {fmt_s(t)}" for p, t in sorted(times.items())) or "no answering pilot played"
+    return least, took
+
+
 def check_bolt(results, step=1 / 60):
     """(ok, line) for the bolt's fights (issue #319): in the flow fight it
     hit enemies; in every bolt fight each hit dealt a damage the table
     allows, some hit from out of the sword's reach, no bolt flew past its
     reach and one that ended there flew all of it, every bolt that ended
     at a wall ended at the room's wall and none outside the room; in the
-    spitter duel the masher with the bolt takes at least duelSlow seconds
-    to kill the lead, or falls, and the masher's own time beside it"""
+    spitter duel the masher with the bolt takes at least mashSlow times as
+    long to kill the lead as "skilled" and the person (no special) do
+    there, or falls, and the masher's own time beside it (issue #364)"""
     out = []
     rs = [r for r in results if r["answer"] == BOLT]
     for r in rs:
@@ -855,11 +965,12 @@ def check_bolt(results, step=1 / 60):
                 ml = [e for e in masher["enemies"] if e["tier"] == 2] or masher["enemies"]
                 mt = "fell" if masher["outcome"] == "fallen" else "alive" if ml[0]["ttkEngaged"] is None \
                     else f"{ml[0]['ttkEngaged']:.2f} s"
-            ok = r["outcome"] == "fallen" or t is None or t >= bands["duelSlow"]
+            least, took = answering_time(results, "spitterduel", r["depth"], bands["mashSlow"])
+            ok = r["outcome"] == "fallen" or t is None or (least is not None and t >= least)
             what = "fell" if r["outcome"] == "fallen" else "alive" if t is None else f"{t:.2f} s"
-            out.append((ok, f"{tag}: the masher with the bolt takes at least {bands['duelSlow']} s to kill "
-                            f"the spitter lead, or falls ({what}, {len(hits)} bolt hits; the masher without "
-                            f"it {mt or 'not played'})"))
+            out.append((ok, f"{tag}: the masher with the bolt takes at least {bands['mashSlow']} times as long "
+                            f"as answering, {fmt_s(least)}, to kill the spitter lead, or falls ({what}, {len(hits)} "
+                            f"bolt hits; {took}; the masher without it {mt or 'not played'})"))
     return out
 
 
@@ -987,9 +1098,16 @@ def fmt_span(a, b):
     return f"{a:.2f}-{'end' if b is None else f'{b:.2f}'} s"
 
 
-def check(results, bands):
-    """One (ok, line) per band of Balance.pacing for the fights played"""
-    out = []
+def check(results, bands, persons=()):
+    """One (ok, line) per band of Balance.pacing for the fights played;
+    persons are the person's fights, which no band of this holds but
+    the masher's is measured against (issue #364)"""
+    # The bands hold at the standard duel pace, which every fight plays
+    # whatever pace the machine keeps for the game (issue #362)
+    paces = sorted({r.get("duelPace", "?") for r in results})
+    out = [(all(r.get("duelPace") == r.get("standardPace") for r in results),
+            f"every fight plays at the standard duel pace, {results[0].get('standardPace') if results else '?'} "
+            f"({', '.join(paces)})")]
     for r in results:
         if r["room"] != "flow":
             continue
@@ -1018,19 +1136,23 @@ def check(results, bands):
         duel = DUELS[i]
         for pilot, r in sorted(by.items()):
             out.extend(check_duel_sound(r, f"{duel} depth {depth} {pilot}"))
-        def lead_time(r):
-            leads = [e for e in r["enemies"] if e["tier"] == 2] or r["enemies"]
-            return leads[0]["ttkEngaged"]
         for pilot in ("masher", "charge"):
             r = by.get(pilot)
             if not r:
                 continue
-            t = lead_time(r)
-            ok = r["outcome"] == "fallen" or t is None or t >= bands["duelSlow"]
-            what = "fell" if r["outcome"] == "fallen" else "alive" if t is None else f"{t:.2f} s"
-            out.append((ok, f"{duel} depth {depth} {pilot}: takes at least {bands['duelSlow']} s "
-                            f"or falls ({what})"))
-            # The lead strikes a knight charging in its reach first (#272)
+            # A charge let go in a lead's rest or retreat is an answer to
+            # its string (issue #363): only the masher is held to be slow,
+            # at least mashSlow times as long as answering takes (issue
+            # #364)
+            if pilot == "masher":
+                t = lead_time(r)
+                least, took = answering_time(list(by.values()) + list(persons), duel, depth, bands["mashSlow"])
+                ok = r["outcome"] == "fallen" or t is None or (least is not None and t >= least)
+                what = "fell" if r["outcome"] == "fallen" else "alive" if t is None else f"{t:.2f} s"
+                out.append((ok, f"{duel} depth {depth} {pilot}: takes at least {bands['mashSlow']} times as long "
+                                f"as answering, {fmt_s(least)}, or falls ({what}; {took})"))
+            # The lead strikes a knight charging in its reach first, outside
+            # its rests and its retreat (#272, #363)
             if pilot == "charge":
                 least = bands["duelCancelled"]
                 out.append((r["cancelledCharges"] >= least,
@@ -1141,13 +1263,63 @@ def check_duel_sound(r, tag):
                     f"{lead['engagedAt']:.2f} s {'to its fall at ' + format(died, '.2f') + ' s' if died is not None else 'on'}"
                     f" ({', '.join(fmt_span(a, b) for a, b in spans) if spans else 'never'}"
                     f"{', the fight ends on its fall' if last and end is None else ''})"))
-    growls = [x for x in r["sounds"] if x["cue"] == GROWL]
+    # The retreat's sigh is the growl's sample too (issue #363): the
+    # growl is the one logged as such
+    growls = [x for x in r["sounds"] if x["cue"] == GROWL and x["what"] == "growl"]
     out.append((len(growls) == 1 and growls[0]["t"] <= lead["engagedAt"] + step,
                 f"{tag}: the lead growls once as it engages "
                 f"({', '.join(format(x['t'], '.2f') + ' s' for x in growls) or 'never'})"))
     stings = [x for x in r["sounds"] if x["what"] == "sting"]
     out.append((len(stings) >= lead["openings"],
                 f"{tag}: a sting for every opening ({len(stings)} stings, {lead['openings']} openings)"))
+    return out
+
+
+def check_watch(results, step=1 / 60):
+    """(ok, line)s for the watch duel (issue #366), each fight of the shield
+    pilot's: it plays at the standard duel pace (issue #362); the lead
+    watched from the start and neither engaged nor was
+    hit before it stepped forward, which it did within a think of its last
+    fodder's fall and not before; it growled once, as it did; the song's
+    state is its duel part from then to its fall (check_duel_sound); and
+    it fell while the knight stood, the pilot timing no perfect block and
+    no parry, landing a riposte at least"""
+    out = []
+    think = 0.1 + 2 * step
+    for r in results:
+        if r["room"] != WATCH or r["answer"] != SHIELD:
+            continue
+        tag = f"watchduel depth {r['depth']} shield"
+        out.append((r.get("duelPace") is not None and r.get("duelPace") == r.get("standardPace"),
+                    f"{tag}: plays at the standard duel pace, {r.get('standardPace')} ({r.get('duelPace')})"))
+        leads = [e for e in r["enemies"] if e.get("lead")]
+        fodder = [e for e in r["enemies"] if not e.get("lead")]
+        if len(leads) != 1 or not fodder:
+            out.append((False, f"{tag}: a lead and its fodder stand in the room ({len(leads)} leads, "
+                               f"{len(fodder)} others)"))
+            continue
+        lead = leads[0]
+        fell = [e["diedAt"] for e in fodder]
+        last = max(fell) if all(t is not None for t in fell) else None
+        out.append((lead["watchedAt"] is not None and lead["watchedAt"] <= 1.0,
+                    f"{tag}: the lead watches from the start (from {fmt_s(lead['watchedAt'])})"))
+        stepped, first = lead.get("steppedAt"), lead.get("firstHitAt")
+        ok = (last is not None and stepped is not None and last - step <= stepped <= last + think
+              and lead["engagedAt"] is not None and abs(lead["engagedAt"] - stepped) <= step
+              and (first is None or first >= stepped - step))
+        out.append((ok, f"{tag}: it steps forward within a think of its last fodder's fall and not before, "
+                        f"no blow on it before (fodder down at {fmt_s(last)}, stepped forward at "
+                        f"{fmt_s(stepped)}, first hit at {fmt_s(first)})"))
+        out.extend(check_duel_sound(r, tag))
+        out.append((r["outcome"] == "cleared" and lead["diedAt"] is not None,
+                    f"{tag}: the lead falls while the knight stands ({r['outcome']}, the lead "
+                    f"{'fell at ' + format(lead['diedAt'], '.2f') + ' s' if lead['diedAt'] is not None else 'stands'}, "
+                    f"knight HP {r['knightHp']})"))
+        shield = r.get("shield") or {}
+        out.append((r.get("perfectBlocks", 0) == 0 and r.get("parries", 0) == 0 and r.get("ripostes", 0) >= 1,
+                    f"{tag}: with held blocks and ripostes alone ({r.get('blocks', 0)} blocks, "
+                    f"{r.get('ripostes', 0)} ripostes, {r.get('perfectBlocks', 0)} perfect blocks, "
+                    f"{r.get('parries', 0)} parries, stepped out of {shield.get('crushesStepped', 0)} crushing blows)"))
     return out
 
 
@@ -1167,9 +1339,14 @@ def pacing(args, loader):
             sys.exit(2)
         depths, boss_depths = p["depths"], p.get("bossDepths") or p["depths"]
     for room in rooms:
+        # The watch duel plays its own pilot (issue #366) unless --answers
+        if room == WATCH and not args.answers:
+            continue
         for depth in (boss_depths if room == "boss" else depths):
             for answer in answers:
                 fights.append((room, depth, answer, ""))
+    if not args.answers and WATCH in rooms:
+        fights += [(WATCH, d, SHIELD, "") for d in depths]
     # The stun's fights (issue #318), at the first depth; the bolt's (issue
     # #319) in the flow room at the first depth and the spitter duel at each
     if not args.answers:
@@ -1238,7 +1415,8 @@ def pacing(args, loader):
     # The person's fights are reported, never banded (issue #315), nor are
     # the stun's (check_stun, issue #318) and the bolt's (check_bolt, issue
     # #319)
-    banded = [r for r in ordered if r["answer"] not in (PERSON, STUN, BOLT)]
+    banded = [r for r in ordered if r["answer"] not in (PERSON, STUN, BOLT, SHIELD)
+              and r["room"] != WATCH]
     person = person_lines(ordered)
     if person:
         p = ordered[0]["pacing"].get("person", {})
@@ -1249,12 +1427,14 @@ def pacing(args, loader):
         print(f"the person wins {sum(1 for won, _ in person if won)} of {len(person)} fights")
     lines = []
     if args.check and banded:
-        lines = check(banded, banded[0]["pacing"])
+        lines = check(banded, banded[0]["pacing"], ordered)
     if args.check and person:
         lines += check_person_misses(ordered, ordered[0]["pacing"]["person"])
+        lines += check_person_exchanges(ordered, ordered[0]["pacing"])
+        lines += check_person_warden(ordered, ordered[0]["pacing"])
         lines += check_person_specials(ordered) + check_person_hurt(ordered)
     if args.check:
-        lines += check_stun(ordered) + check_bolt(ordered) + check_ball(ordered)
+        lines += check_stun(ordered) + check_bolt(ordered) + check_ball(ordered) + check_watch(ordered)
         if shots:
             lines += check_bolt_shots(shots)
         if combos:

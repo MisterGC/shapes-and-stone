@@ -194,11 +194,50 @@ ClayWorld2d {
     property int fightersNear: 0
     property real fightIntensity: 0
     // The room's lead in this knight's duel (Balance.duel): within reach
-    // and after a knight - not patrolling, not halted - from its
+    // and after a knight - not patrolling, not halted, not watching its
+    // room's other enemies fight (Balance.lead.watch) - from its
     // replicated lead and aiState, so a joined knight hears its own duel;
     // null when there is none
     property var duelLead: null
     readonly property bool duelEngaged: duelLead !== null
+    // The duel pace a room's lead plays at (Balance.pace, issue #361): this
+    // machine's, one of its steps by name, which the menu's "Duel pace"
+    // row sets (setDuelPace, issue #362). playedDuelPace is the one the
+    // leads play: in a session the host's on every screen
+    // (session.hostDuelPace), else this machine's; duelPaceFactor is its
+    // step's factor - 1 for a name it does not have
+    property string duelPace: Balance.pace.standard
+    readonly property string playedDuelPace: session.connected && !session.isHost
+                                             && session.hostDuelPace !== ""
+                                             ? session.hostDuelPace : duelPace
+    readonly property real duelPaceFactor: {
+        let s = Balance.pace.steps.find(p => p.name === playedDuelPace)
+        return s ? s.factor : 1
+    }
+    // Whether this machine's duel pace is read from the record at the
+    // start and kept there when the menu sets it (key "duelPace"): the
+    // game's window does (Main.qml). A bench or the dojo plays at
+    // Balance.pace.standard unless it sets the pace itself, and leaves the
+    // pace stored on the machine as it was
+    property bool keepsDuelPace: false
+    // The menu's row: a step Balance.pace has, kept with the record when
+    // keepsDuelPace; a joiner's menu plays the host's and sets nothing
+    function setDuelPace(name) {
+        if (session.connected && !session.isHost) return
+        if (!Balance.pace.steps.some(p => p.name === name) || name === duelPace) return
+        duelPace = name
+        if (keepsDuelPace) records.set("duelPace", name)
+        console.log("[Game] Duel pace:", name + (keepsDuelPace ? ", kept" : ""))
+    }
+    function _loadDuelPace() {
+        if (!keepsDuelPace) return
+        let name = records.get("duelPace", Balance.pace.standard)
+        duelPace = Balance.pace.steps.some(p => p.name === name) ? name : Balance.pace.standard
+        console.log("[Game] Duel pace kept:", duelPace)
+    }
+    // The host's pace is the party's: published as it hosts and on every
+    // change
+    onDuelPaceChanged: if (session.connected && session.isHost) session.publishDuelPace(duelPace)
     property bool followFightOnSteps: false
     readonly property bool _followingFight: levelType === "dungeon" && player !== null
     Timer {
@@ -221,7 +260,8 @@ ClayWorld2d {
                 if (!e || e.destroyed) continue
                 if (Math.hypot(e.xWu - player.xWu, e.yWu - player.yWu) > cfg.reach) continue
                 if (cfg.engaged.indexOf(e.aiState) >= 0) near++
-                if (e.lead && !lead && e.aiState !== "patrol" && e.aiState !== "idle") lead = e
+                if (e.lead && !lead && e.aiState !== "patrol" && e.aiState !== "idle"
+                        && e.aiState !== "watch") lead = e
             }
         }
         fightersNear = near
@@ -304,6 +344,18 @@ ClayWorld2d {
         let pitch = perfect ? Balance.perfectBlock.pitch : Balance.block.pitch
         shieldClangSound.play(gain === undefined ? 1 : gain, pitch)
         logSound("sfx/shield_clang", perfect ? "perfectBlock" : "block", pitch, _gainDist(gain), gain)
+    }
+    // A riposte landed (Balance.lead.riposte, issue #365): the shield's
+    // clang, higher, on a player of its own so it rings over the block's
+    SfxPlayer {
+        id: riposteSound
+        source: "../sound/sfx/shield_clang.sfx.json"
+        volume: muted ? 0 : Balance.lead.riposte.volume * soundVolume
+    }
+    function playRiposte(gain) {
+        let pitch = Balance.lead.riposte.pitch
+        riposteSound.play(gain === undefined ? 1 : gain, pitch)
+        logSound("sfx/shield_clang", "riposte", pitch, _gainDist(gain), gain)
     }
 
     function playSwordSwing(gain) {
@@ -709,6 +761,20 @@ ClayWorld2d {
             leadGrowlSound.play(gain)
             logSound("sfx/lead_growl", "growl", 0, _distTo(xWu, yWu), gain)
         }
+    }
+    // A room's lead retreats after its string: its growl, higher and
+    // softer (Balance.lead.retreat), fading as the growl does
+    SfxPlayer {
+        id: leadRetreatSound
+        source: "../sound/sfx/lead_growl.sfx.json"
+        volume: muted ? 0 : Balance.lead.retreat.volume * soundVolume
+    }
+    function playLeadRetreat(xWu, yWu) {
+        let gain = _gainAt(xWu, yWu)
+        if (gain <= 0) return
+        let pitch = Balance.lead.retreat.pitch
+        leadRetreatSound.play(gain, pitch)
+        logSound("sfx/lead_growl", "retreat", pitch, _distTo(xWu, yWu), gain)
     }
 
     // The dungeon song's sting (Balance.duel): for a parry or a perfect
@@ -1234,9 +1300,10 @@ ClayWorld2d {
             if (!e || e.destroyed) return
             if (blow.kind === "damage")
                 e.takeRemoteBlow(blow.amount, blow.x, blow.y, fromId, blow.heavy === true, blow.opens || "",
-                                 blow.spare === true)
+                                 blow.spare === true, blow.whole === true)
             else if (blow.kind === "stagger") e.stagger(blow.seconds)
             else if (blow.kind === "open") e.open(blow.cause)
+            else if (blow.kind === "met") e.strikeMet(blow.result)
             else if (blow.kind === "push") e.shove(blow.dx, blow.dy, blow.speed)
             else if (blow.kind === "stun") e.stun(blow.seconds)
         }
@@ -1279,12 +1346,14 @@ ClayWorld2d {
         onBoltEndReceived: (fromId, bolt) => _boltEndReported(bolt)
         onShotReceived: (shot) => {
             if (screen !== "game" || _shotsBack[shot.id]) return
-            _flyShot(shot.id, shot.x, shot.y, shot.dx, shot.dy, shot.damage)
+            _flyShot(shot.id, shot.x, shot.y, shot.dx, shot.dy, shot.damage, shot.pf)
+            _shotBy(shot.id, _enemyById[shot.by])
             playSpitShot(shot.x, shot.y)
         }
         onBallReceived: (b) => {
             if (screen !== "game" || _ballsDone[b.id] || _ballById[b.id]) return
-            _flyBall(b.id, b.x, b.y, b.dx, b.dy, b.damage)
+            _flyBall(b.id, b.x, b.y, b.dx, b.dy, b.damage, b.pf)
+            _shotBy(b.id, _enemyById[b.by])
             playBallShot(b.x, b.y)
         }
         onStruckReported: (fromId, report) => {
@@ -1348,7 +1417,8 @@ ClayWorld2d {
                                                  size: enemy.widthWu, crush: enemy.crushing,
                                                  dx: enemy._dirToTargetX, dy: enemy._dirToTargetY,
                                                  ax: enemy.aimXWu, ay: enemy.aimYWu,
-                                                 reach: Balance.enemy.lungeHitRange + enemy.bulk})
+                                                 reach: Balance.enemy.lungeHitRange + enemy.bulk,
+                                                 pf: enemy.perfectFrames, pw: enemy.parryFrames})
     }
     // A host's enemy struck this knight: the blow lands when this screen
     // shows the lunge land, the enemy's render delay after it arrived. A
@@ -1357,7 +1427,9 @@ ClayWorld2d {
     // hold, a parry in the window's last render delay on this screen came
     // after the blow of the lunge it parried. The window is counted in
     // physics steps, as the enemy's attack runs (issue #35); the hold is
-    // wall clock, as this screen renders the enemy.
+    // wall clock, as this screen renders the enemy. The windows are the
+    // host's enemy's, which a lead's duel pace widens (Balance.pace): its
+    // parry window pw and its perfect-block window pf, in steps.
     // knightStruck says what became of each blow: "hit", "blocked",
     // "perfect", "crushed", "dodged", "ignored", "out of reach" or
     // "parried"; a crushing blow is never parried. This
@@ -1402,7 +1474,8 @@ ClayWorld2d {
         if (!player) return
         let crush = blow.crush === true
         let at = _parriedAt[blow.id]
-        if (!crush && at !== undefined && at >= blow.arrived - Balance.enemy.parryFrames) {
+        let pw = blow.pw > 0 ? blow.pw : Balance.enemy.parryFrames
+        if (!crush && at !== undefined && at >= blow.arrived - pw) {
             _struck(blow.id, "parried")
             return
         }
@@ -1417,16 +1490,21 @@ ClayWorld2d {
         }
         // A blow sounds the shield's own block or the knight's hurt, in
         // takeDamage
-        let result = player.takeDamage(blow.atk, blow.x, blow.y, blow.size, crush, blow.dx, blow.dy)
+        let result = player.takeDamage(blow.atk, blow.x, blow.y, blow.size, crush, blow.dx, blow.dy, blow.pf)
         // A blocked one throws the host's enemy back off the shield; a
         // perfect block staggers it, as it does an enemy of this node's,
-        // a crushing blow's for the full stagger, and opens a lead
+        // a crushing blow's for the full stagger, and opens a lead; a
+        // block wears a lead's stance, a hit steadies it (issue #364)
         let e = _enemyById[blow.id]
         if (result === "blocked" && e && !e.destroyed) e.recoil(player)
         if (result === "perfect" && e && !e.destroyed) {
             if (e.lead) e.open("perfect")
             else e.stagger(crush ? Balance.enemy.stagger : Balance.knight.perfectBlockStagger)
         }
+        if (e && !e.destroyed) e.strikeMet(result)
+        // A lead's blow the held shield stopped: a riposte's window opens
+        // (Balance.lead.riposte, issue #365)
+        if (result === "blocked" && e && !e.destroyed) player.riposteOpen(e)
         _struck(blow.id, result)
     }
     // Host: another node's knight killed an enemy
@@ -2085,6 +2163,7 @@ ClayWorld2d {
             if (session.connected) Qt.callLater(() => {
                 if (!session.connected || !session.isHost) return
                 session.publishRecord(world.ownRecord)
+                session.publishDuelPace(world.duelPace)
                 campFreed.publish()
             })
         }
@@ -2107,6 +2186,7 @@ ClayWorld2d {
         _loadRecord()
         campFreed.load()
         _loadVolumes()
+        _loadDuelPace()
         controlTable.load()
         _loadMaster()
         runStartRecord = ownRecord.depth
@@ -2222,6 +2302,17 @@ ClayWorld2d {
         if (!player) return
         if (player.lockedOn) { player.lockTarget = null; return }
         player.lockTarget = _pickLockTarget()
+        lockCandidate = null
+    }
+    // A watching lead stepped forward (Enemy, Balance.lead.watch): the
+    // knight, locked on nothing, standing and within lockBreak wu of it,
+    // locks on it (Balance.focus, issue #367); the lock's key lets go
+    function leadSteppedForward(e) {
+        if (!player || player.lockedOn || player.fallen || screen !== "game") return
+        let dx = e.centreXWu - (player.xWu + player.widthWu / 2)
+        let dy = e.centreYWu - (player.yWu - player.heightWu / 2)
+        if (dx * dx + dy * dy > lockBreak * lockBreak) return
+        player.lockTarget = e
         lockCandidate = null
     }
     // The enemy F would lock on now, shown faintly (Enemy.lockPreview)
@@ -3550,6 +3641,8 @@ ClayWorld2d {
         property int parries: 0
         property int blocks: 0
         property int perfectBlocks: 0
+        // Ripostes that landed on a lead (Balance.lead.riposte, issue #365)
+        property int ripostes: 0
         // Crushing blows that broke the held shield
         property int crushed: 0
         // Whirlwinds that hit an enemy, and the enemies they hit
@@ -3596,7 +3689,7 @@ ClayWorld2d {
     function resetFightRecord() {
         let r = fightRecord
         r.damageDealt = 0; r.damageTaken = 0; r.parries = 0; r.blocks = 0
-        r.perfectBlocks = 0; r.crushed = 0; r.whirlwinds = 0; r.whirlHits = 0
+        r.perfectBlocks = 0; r.ripostes = 0; r.crushed = 0; r.whirlwinds = 0; r.whirlHits = 0
         r.stuns = 0; r.stunFrozen = 0; r.stunInterrupted = 0
         r.bolts = 0; r.boltHits = 0; r.strongSpecials = 0
         r.shotsBack = 0; r.shotBackHits = 0
@@ -3672,6 +3765,7 @@ ClayWorld2d {
             r.perfectBlocks++
             if (duelEngaged) playSting()
             break
+        case "riposte": r.ripostes++; break
         case "crushed": r.crushed++; break
         case "whirlwind": r.whirlwinds++; break
         case "whirlHit": r.whirlHits++; break
@@ -6952,6 +7046,35 @@ ClayWorld2d {
             session.spawnEnemy(props)
     }
 
+    // The room of rooms that cell (gx, gy) lies in, its index; -1 for a
+    // cell in none, a corridor's
+    function roomIndexAt(gx, gy) {
+        for (let i = 0; i < rooms.length; i++) {
+            let r = rooms[i]
+            if (gx >= r.x && gx < r.x + r.w && gy >= r.y && gy < r.y + r.h) return i
+        }
+        return -1
+    }
+    // The room an enemy spawned with these props stands in: the cell of
+    // its centre's
+    function _spawnRoom(props) {
+        let w = props.widthWu !== undefined ? props.widthWu : 0.8
+        let h = props.heightWu !== undefined ? props.heightWu : 0.8
+        return roomIndexAt(Math.floor((props.xWu + w / 2) / cellSize),
+                           Math.floor((props.yWu - h / 2) / cellSize))
+    }
+    // The other enemies of enemy e's room still standing (Balance.lead
+    // .watch, issue #366): spawned in it with the dungeon or the fight
+    // room, not out of a spawn hole, and no room's lead
+    function roomFellows(e) {
+        if (!e || e.roomIndex < 0) return 0
+        let n = 0
+        for (let o of enemies)
+            if (o && o !== e && o.destroyed === false && o.roomIndex === e.roomIndex && !o.lead && o.fromHole === "")
+                n++
+        return n
+    }
+
     // An enemy item from what it is (props: where it stands, its stats,
     // tier and type); objectId is its replicated object in a session
     function _makeEnemy(props, objectId) {
@@ -6959,6 +7082,7 @@ ClayWorld2d {
         if (objectId !== "" && _enemyById[objectId]) return _enemyById[objectId]
         let remote = objectId !== "" && !session.isHost
         let enemy = enemyComponent.createObject(world.room, Object.assign({}, props, {
+            roomIndex: _spawnRoom(props),
             objectId: objectId,
             network: objectId !== "" ? session.network : null,
             remote: remote,
@@ -7026,14 +7150,37 @@ ClayWorld2d {
     // A perfect block sent shot id back: this node's knight's (local) or
     // another's, which reported it
     signal shotSentBack(string shotId, bool local)
-    function spawnProjectile(px, py, dirX, dirY, damage) {
+    // perfectFrames is its shooter's perfect-block window in physics steps
+    // (Enemy.perfectFrames), 0 or none for the knight's own; shooter the
+    // enemy that fired it, if any
+    function spawnProjectile(px, py, dirX, dirY, damage, perfectFrames, shooter) {
         let id = "shot" + (++_shotCount)
+        let pf = perfectFrames > 0 ? perfectFrames : 0
         if (session.connected && session.isHost)
-            session.sendShot({id: id, x: px, y: py, dx: dirX, dy: dirY, damage: damage})
-        _flyShot(id, px, py, dirX, dirY, damage)
+            session.sendShot({id: id, x: px, y: py, dx: dirX, dy: dirY, damage: damage, pf: pf,
+                              by: shooter ? shooter.objectId : ""})
+        _flyShot(id, px, py, dirX, dirY, damage, pf)
+        _shotBy(id, shooter)
+    }
+    // The enemy that fired each shot and slung each ball in flight, by its
+    // id, on every node: a lead's stance answers what a knight's shield
+    // made of it as of its lunge (Enemy.strikeMet, issue #364)
+    property var _shooterOf: ({})
+    function _shotBy(id, shooter) {
+        if (shooter) _shooterOf[id] = shooter
+    }
+    // This node's knight met shot or ball id: result as Player.takeDamage
+    // says it, told to the enemy that fired it; one its held shield
+    // stopped opens a riposte's window on a lead (Balance.lead.riposte)
+    function _shotMet(id, result) {
+        let e = _shooterOf[id]
+        delete _shooterOf[id]
+        if (e && !e.destroyed && e.strikeMet) e.strikeMet(result)
+        if (result === "blocked" && e && !e.destroyed && player && player.riposteOpen) player.riposteOpen(e)
     }
     // This node's knight met shot id; sent back ("perfect") from (x, y)
     function shotLanded(id, result, x, y) {
+        _shotMet(id, result)
         shotEnded(id, result, true)
         let report = {source: "shot", id: id, result: result}
         if (result === "perfect") {
@@ -7077,13 +7224,14 @@ ClayWorld2d {
         shotEnded(r.id, r.result, false)
         shotSentBack(r.id, false)
     }
-    function _flyShot(id, px, py, dirX, dirY, damage) {
+    function _flyShot(id, px, py, dirX, dirY, damage, perfectFrames) {
         let proj = projectileComponent.createObject(world.room, {
             shotId: id,
             xWu: px, yWu: py,
             dirX: dirX, dirY: dirY,
             speed: Balance.projectile.speed,
             damage: damage,
+            perfectFrames: perfectFrames > 0 ? perfectFrames : 0,
             pixelPerUnit: Qt.binding(() => world.pixelPerUnit),
             world: world.physics,
             gameWorld: world,
@@ -7136,18 +7284,23 @@ ClayWorld2d {
         return doors.length > 0 && doorShut(gx + "," + gy)
     }
     // A slinger slings a ball from its centre (x, y) along (dx, dy),
-    // damage the blow it deals a knight: the host's on every node
-    function spawnBall(x, y, dx, dy, damage) {
+    // damage the blow it deals a knight: the host's on every node.
+    // perfectFrames is its slinger's perfect-block window, as a shot's
+    function spawnBall(x, y, dx, dy, damage, perfectFrames, shooter) {
         let id = "ball" + (++_ballCount)
+        let pf = perfectFrames > 0 ? perfectFrames : 0
         if (session.connected && session.isHost)
-            session.sendBall({id: id, x: x, y: y, dx: dx, dy: dy, damage: damage})
+            session.sendBall({id: id, x: x, y: y, dx: dx, dy: dy, damage: damage, pf: pf,
+                              by: shooter ? shooter.objectId : ""})
         playBallShot(x, y)
-        return _flyBall(id, x, y, dx, dy, damage)
+        _shotBy(id, shooter)
+        return _flyBall(id, x, y, dx, dy, damage, pf)
     }
     // This node's knight met ball id: "hit" where it fell at (x, y), or
     // "blocked" or "perfect" where its shield turned it there, along
     // (dx, dy)
     function ballLanded(id, result, x, y, dx, dy) {
+        _shotMet(id, result)
         let report = {source: "ball", id: id, result: result, x: x, y: y}
         if (result === "blocked" || result === "perfect") {
             report.dx = dx
@@ -7171,13 +7324,14 @@ ClayWorld2d {
         _ballsDone[r.id] = true
         if (b && !b.destroyed) b.fallAt(r.x, r.y, "report")
     }
-    function _flyBall(id, x, y, dx, dy, damage) {
+    function _flyBall(id, x, y, dx, dy, damage, perfectFrames) {
         let size = Balance.ball.size
         let b = ballComponent.createObject(world.room, {
             ballId: id,
             xWu: x - size / 2, yWu: y + size / 2,
             dirX: dx, dirY: dy,
             damage: damage,
+            perfectFrames: perfectFrames > 0 ? perfectFrames : 0,
             pixelPerUnit: Qt.binding(() => world.pixelPerUnit),
             world: world.physics,
             gameWorld: world,
@@ -7530,6 +7684,7 @@ ClayWorld2d {
         }
         _shotById = {}
         _shotsBack = {}
+        _shooterOf = {}
         for (let id in _ballById) {
             try { if (_ballById[id] && !_ballById[id].destroyed) _ballById[id].vanish() } catch(err) {}
         }
@@ -9958,11 +10113,13 @@ ClayWorld2d {
     // (Balance.pacing): fodder only, and a room's lead alone, a grunt;
     // "guardianduel" the same with a guardian lead (Balance.pacing
     // .guardianDuel), "spitterduel" with a spitter lead (.spitterDuel),
-    // "ballduel" with a slinger lead (.ballDuel, issue #322)
+    // "ballduel" with a slinger lead (.ballDuel, issue #322), "watchduel"
+    // with a grunt lead that watches its fodder fight first (.watchDuel,
+    // issue #366)
     // "boss" is the fight room with the Hollow Warden alone (Balance.pacing
     // .boss), "bossroom" the dungeon at the boss depth's danger with the
     // knight at the Warden's door (Balance.boss)
-    function scenarios() { return ["dungeon", "village", "fight", "flow", "duel", "guardianduel", "spitterduel", "ballduel", "boss", "bossroom", "features", "deep"] }
+    function scenarios() { return ["dungeon", "village", "fight", "flow", "duel", "guardianduel", "spitterduel", "ballduel", "watchduel", "boss", "bossroom", "features", "deep"] }
     // atDanger (0 when left out) is the danger the dungeon, the village or
     // the fight room is at: its depth and, after the point, its position
     // in the depth's range, e.g. applyScenario("dungeon", 4.8) through eval
@@ -10005,6 +10162,8 @@ ClayWorld2d {
             enterFightRoom(Balance.pacing.spitterDuel)
         else if (name === "ballduel")
             enterFightRoom(Balance.pacing.ballDuel)
+        else if (name === "watchduel")
+            enterFightRoom(Balance.pacing.watchDuel)
         else if (name === "bossroom") {
             generateDungeon()
             toBossDoor()
@@ -10183,7 +10342,10 @@ ClayWorld2d {
                 muteKey: controlTable.key("mute")
                 musicVolume: world.musicVolume
                 soundVolume: world.soundVolume
+                duelPace: world.playedDuelPace
+                paceByHost: session.connected && !session.isHost
                 onVolumeSet: (which, value) => world.setVolume(which, value)
+                onDuelPaceSet: (name) => world.setDuelPace(name)
                 onResume: world.closeMenu()
                 onToTitle: world.backToTitle()
                 onControlInput: world.openControlInput()

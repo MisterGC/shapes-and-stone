@@ -234,6 +234,7 @@ PhysicsItem {
             _cancelCharge()
             _rearmed = _steps - _loweredAt >= Balance.knight.perfectBlockRearm
             _raisedAt = _steps
+            _upkeep = 0
         } else {
             _loweredAt = _steps
         }
@@ -247,8 +248,18 @@ PhysicsItem {
     // The shield was down long enough before it rose
     property bool _rearmed: true
     // A blow the shield meets now is blocked perfectly
-    readonly property bool perfectGuard: isBlocking && _rearmed
-        && _steps - _raisedAt <= Balance.knight.perfectBlockFrames
+    readonly property bool perfectGuard: perfectGuardFor(Balance.knight.perfectBlockFrames)
+    // The same against an attacker whose perfect-block window is frames
+    // physics steps: a room's lead's is wider at a slower duel pace
+    // (Enemy.perfectFrames, Balance.pace)
+    function perfectGuardFor(frames) {
+        return isBlocking && _rearmed && _steps - _raisedAt <= frames
+    }
+    // The perfect-block window against an attacker, in physics steps: the
+    // knight's own (knight.perfectBlockFrames) unless one is given
+    function _perfectWindow(frames) {
+        return frames > 0 ? frames : Balance.knight.perfectBlockFrames
+    }
     property real attackCooldown: 0
     // The swing under way is a charged heavy one
     property bool isHeavy: false
@@ -308,6 +319,33 @@ PhysicsItem {
     property real _knockVx: 0
     property real _knockVy: 0
 
+    // The target lock is focus (Balance.focus, issue #367): locked on a
+    // room's lead, the Warden too (issue #368), the knight walks at the
+    // duel's pace
+    readonly property bool duelFocus: lockedOn && lockTarget.lead === true
+    // The knight's velocity walking at spd wu a second along (moveX,
+    // moveY), y down as on screen: locked on a lead at most focus.walk,
+    // and for every lock circling its target at most focus.circle degrees
+    // a second - the share across the line to it cut, the share along it
+    // kept
+    function walkVelocity(spd) {
+        if (duelFocus) spd = Math.min(spd, Balance.focus.walk)
+        let vx = moveX * spd, vy = moveY * spd
+        if (!lockedOn) return Qt.point(vx, vy)
+        let dx = lockTarget.centreXWu - (xWu + widthWu / 2)
+        let dy = (yWu - heightWu / 2) - lockTarget.centreYWu
+        let r = Math.sqrt(dx * dx + dy * dy)
+        if (r < 1e-3) return Qt.point(vx, vy)
+        let ux = dx / r, uy = dy / r
+        let along = vx * ux + vy * uy
+        let tx = vx - along * ux, ty = vy - along * uy
+        let across = Math.sqrt(tx * tx + ty * ty)
+        let most = r * Balance.focus.circle * Math.PI / 180
+        if (across <= most) return Qt.point(vx, vy)
+        let k = most / across
+        return Qt.point(along * ux + tx * k, along * uy + ty * k)
+    }
+
     // Footsteps (Balance.steps): a beat that runs while the knight really
     // walks, dt seconds a physics step; standing, held by a wall, dashing,
     // thrown back or down it waits half a beat before the first step
@@ -356,8 +394,10 @@ PhysicsItem {
                 if (openLeft === 0 && _shieldWanted && !fallen && mana > 0) isBlocking = true
             }
             if (isBlocking && !fallen) {
+                let was = mana
                 let left = mana - blockDrain * dt
                 mana = left < 1e-6 ? 0 : left
+                _upkeep += was - mana
                 if (mana <= 0) {
                     isBlocking = false
                     _shieldBreak()
@@ -408,13 +448,11 @@ PhysicsItem {
                 player.body.linearVelocity = Qt.point(_knockVx * k, -_knockVy * k)
                 _knockT = _knockT - dt < 1e-6 ? 0 : _knockT - dt
             } else if (isBlocking) {
-                let spd = maxSpeed * blockSpeedMultiplier
-                player.body.linearVelocity = Qt.point(moveX * spd, moveY * spd)
+                player.body.linearVelocity = walkVelocity(maxSpeed * blockSpeedMultiplier)
             } else if (isCharging) {
-                let spd = maxSpeed * Balance.knight.chargeSpeed
-                player.body.linearVelocity = Qt.point(moveX * spd, moveY * spd)
+                player.body.linearVelocity = walkVelocity(maxSpeed * Balance.knight.chargeSpeed)
             } else {
-                player.body.linearVelocity = Qt.point(moveX * maxSpeed, moveY * maxSpeed)
+                player.body.linearVelocity = walkVelocity(maxSpeed)
             }
             if (isAttacking) {
                 hitEnemiesInArc()
@@ -428,8 +466,8 @@ PhysicsItem {
 
     // A moment others should see: "attack", "heavy", "whirlwind", "stun", "bolt",
     // a special's stronger version as "whirlwind+", "stun+" or "bolt+",
-    // "dash", "parry", "block", "perfectBlock", "hurt", "shieldBreak",
-    // "sit" or "stand".
+    // "dash", "parry", "block", "perfectBlock", "riposte", "hurt",
+    // "shieldBreak", "sit" or "stand".
     // Game.qml sends it to the other players, whose RemotePlayer shows it.
     signal acted(string action)
 
@@ -658,7 +696,10 @@ PhysicsItem {
                 // by none begun within parryRest steps of the swing before
                 // it, nor by a charged one (issue #288)
                 let parried = enemy.parryWindow
-                    && (!enemy.lead || _parriesLead())
+                    && (!enemy.lead || _parriesLead(enemy))
+                // A light swing begun right after the held shield stopped
+                // this lead's strike is a riposte (Balance.lead.riposte)
+                let riposte = !parried && _ripostes(enemy)
                 let dmg = isBlocking ? Math.floor(atk * Balance.knight.blockingSwing)
                         : isDashing ? Math.floor(atk * Balance.knight.dashingSwing) : atk
                 if (parried) dmg = atk * Balance.knight.parrySwing
@@ -672,8 +713,9 @@ PhysicsItem {
                 dmg = chained(dmg)
                 // A lead's stance takes a share of it, or breaks: the
                 // number shows what it did
-                let dealt = enemy.takeDamage(dmg, xWu, yWu, isHeavy, parried)
+                let dealt = enemy.takeDamage(dmg, xWu, yWu, isHeavy, parried, riposte)
                 if (dealt !== undefined) dmg = dealt
+                if (riposte) _riposte(enemy)
                 if (isHeavy) _heavyLanded = true
                 _hitThisSwing.add(enemy)
                 hitCount++
@@ -697,6 +739,15 @@ PhysicsItem {
                         gameWorld.spawnWord(enemy.xWu, enemy.yWu + 0.5, "PARRY", "#FFD700")
                     }
                     console.log("[Player] PARRY! Dealt", dmg, "damage!")
+                } else if (riposte) {
+                    let rp = Balance.lead.riposte
+                    if (gameWorld) {
+                        gameWorld.playImpact()
+                        gameWorld.playRiposte()
+                        gameWorld.spawnDamageNumber(enemy.xWu, enemy.yWu, dmg, rp.color)
+                        gameWorld.spawnWord(enemy.xWu, enemy.yWu + 0.5, rp.word, rp.color)
+                    }
+                    console.log("[Player] RIPOSTE! Dealt", dmg, "damage!")
                 } else {
                     if (gameWorld) {
                         gameWorld.playImpact()
@@ -853,14 +904,17 @@ PhysicsItem {
     // crushing blow (Balance.enemy.crush...). (alongX, alongY) is the way
     // the blow travelled, y up - a lunge's or a shot's - which a hit
     // throws the knight back along; without it, from the attacker's centre
-    // through the knight's.
-    function takeDamage(amount, attackerX, attackerY, attackerSize, crush, alongX, alongY) {
+    // through the knight's. perfectFrames is the attacker's perfect-block
+    // window in physics steps (Enemy.perfectFrames), the knight's own
+    // knight.perfectBlockFrames without it.
+    function takeDamage(amount, attackerX, attackerY, attackerSize, crush, alongX, alongY, perfectFrames) {
         if (fallen || held) return "ignored"
         if (isDashing) return "dodged"  // Invulnerable during dash
         if (graceLeft > 0) return "ignored"  // and for a moment after a hit
         let finalDamage = Math.max(Balance.minDamage, amount - def)
         let blocked = isBlocking && isShieldFacing(attackerX, attackerY, attackerSize)
-        if (blocked && perfectGuard) return _perfectBlock(attackerX, attackerY, attackerSize)
+        if (blocked && perfectGuardFor(_perfectWindow(perfectFrames)))
+            return _perfectBlock(attackerX, attackerY, attackerSize)
         if (blocked && crush === true)
             return _crushed(finalDamage, attackerX, attackerY, attackerSize, alongX, alongY)
         if (blocked) {
@@ -938,10 +992,11 @@ PhysicsItem {
     // alongY): the raised shield facing it takes it whole, "perfect" when
     // raised just before it (perfectGuard), which sends it back, else
     // "blocked" at the shield's mana cost; "" when the shield does not
-    // stop it
-    function shieldShot(fromX, fromY, size, alongX, alongY) {
+    // stop it. perfectFrames is the shooter's perfect-block window, as
+    // takeDamage's
+    function shieldShot(fromX, fromY, size, alongX, alongY, perfectFrames) {
         if (!isBlocking || !isShieldFacing(fromX, fromY, size)) return ""
-        if (perfectGuard) return _perfectBlock(fromX, fromY, size)
+        if (perfectGuardFor(_perfectWindow(perfectFrames))) return _perfectBlock(fromX, fromY, size)
         view.block()
         acted("block")
         if (gameWorld) {
@@ -1053,13 +1108,58 @@ PhysicsItem {
             gameWorld.spawnWord(xWu, yWu + 0.4, Balance.knight.noManaWord, Balance.knight.noManaColor)
     }
     // A blow the raised shield stopped, a lunge or a shot: it costs
-    // blockMana, and the shield breaks if that empties it
+    // blockMana, and the shield breaks if that empties it. What it took is
+    // kept for a riposte to give back (riposteOpen)
     function payBlock() {
+        let was = mana
         _spend(blockMana)
+        _blockPaid = was - mana
         if (mana <= 0 && isBlocking) {
             isBlocking = false
             _shieldBreak()
         }
+    }
+
+    // The riposte (Balance.lead.riposte, issue #365). The mana the last
+    // blow the shield stopped took off it, and the shield's upkeep since
+    // it rose or since the last riposte gave it back
+    property real _blockPaid: 0
+    property real _upkeep: 0
+    // The lead whose strike the held shield stopped last, null once its
+    // riposte landed; the physics step it was stopped on, the steps a
+    // riposte has to begin in, what that block took and the lead's beat
+    property var _riposteLead: null
+    property int _riposteFrom: -1000000
+    property int _riposteFrames: 0
+    property real _ripostePaid: 0
+    property real _riposteBeat: 0
+    // The held shield stopped a strike of enemy's - a lunge, a shot, a
+    // metal ball - that payBlock paid for: a room's lead's opens a
+    // riposte's window; any other enemy's, and the Warden's, nothing
+    function riposteOpen(enemy) {
+        if (!enemy || enemy.riposteable !== true) return
+        _riposteLead = enemy
+        _riposteFrom = _steps
+        _riposteFrames = enemy.riposteFrames
+        _ripostePaid = _blockPaid
+        _riposteBeat = enemy.beatLen
+    }
+    // Whether the swing under way ripostes enemy: a light one begun in the
+    // window after its strike was stopped
+    function _ripostes(enemy) {
+        return !isHeavy && !!enemy && enemy === _riposteLead && enemy.riposteable === true
+            && _swingStep >= _riposteFrom && _swingStep - _riposteFrom <= _riposteFrames
+    }
+    // A riposte landed on enemy: the block's mana back - the strike's and
+    // the upkeep, at most upkeepBeats of the lead's beats of it -, once
+    function _riposte(enemy) {
+        let rp = Balance.lead.riposte
+        let upkeep = Math.min(_upkeep, rp.upkeepBeats * _riposteBeat * blockDrain)
+        mana = Math.min(maxMana, mana + _ripostePaid + upkeep)
+        _upkeep = 0
+        _riposteLead = null
+        acted("riposte")
+        if (gameWorld) gameWorld.countFight("riposte")
     }
 
     // The shield ran dry while raised: it breaks, with a crack, and the
@@ -1097,10 +1197,13 @@ PhysicsItem {
     // The step the swing before the last began on
     property int _prevSwingStep: -1000000
     // Whether the swing under way parries a lead in its window: a light
-    // swing begun in it and parryRest steps or more after the one before
-    function _parriesLead() {
+    // swing begun in it - at most its parryStart steps before it lands,
+    // lead.parryStart at its duel pace (Enemy.parryStart) - and parryRest
+    // steps or more after the one before
+    function _parriesLead(enemy) {
         let l = Balance.lead
-        return !isHeavy && _steps - _swingStep <= l.parryStart
+        let start = enemy && enemy.parryStart > 0 ? enemy.parryStart : l.parryStart
+        return !isHeavy && _steps - _swingStep <= start
             && _swingStep - _prevSwingStep >= l.parryRest
     }
     property bool _bashed: true

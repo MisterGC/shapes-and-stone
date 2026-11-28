@@ -145,7 +145,7 @@ not load or runs past 120 s fails the job. They are `wallpush`, `sound`,
 `pause`, `fallen`, `focus`, `gamepad`, `controls`, `controlinput`, `rebind`, `padnotice`, `downed`, `joinleave`, `gold`,
 `dialogue`, `camp`, `sit`, `campsound`, `moths`, `fishing`, `depth` (twice,
 `first` and `second`), `record`, `danger`, `spikes`, `deep`,
-`dungeonmaster`, `strings`, `boss`, `clock`, `hitstop`, `descent`, `specials`, `combo`, `killchain`, `critters`, `boots`, `ball`, `answer`, `cues`, `lipsync` and
+`dungeonmaster`, `strings`, `pace`, `duelpace`, `retreat`, `shares`, `riposte`, `watch`, `lockon`, `boss`, `clock`, `hitstop`, `descent`, `specials`, `combo`, `killchain`, `critters`, `boots`, `ball`, `answer`, `cues`, `lipsync` and
 `fightmusic`; the list is `QUICK` in `tests/run_quick.py`. It
 runs them with `QML_XHR_ALLOW_FILE_READ=1`, as the game reads `sound/*.json`
 through `XMLHttpRequest`. To run them, or some of them, the same way:
@@ -533,8 +533,8 @@ the bundle's page asks before leaving while a write is under way
 At depth 0 a line at the bottom of the screen names the controls: every
 action of the table with its key or mouse button, or its pad button while a
 pad is in use, the moves as one ("WASD move").
-Esc opens a menu with Resume, the Music and Sound volumes, Control Input
-and Title. Alone it pauses the game: the
+Esc opens a menu with Resume, the Music and Sound volumes, the Duel pace,
+Control Input and Title. Alone it pauses the game: the
 world stops, and its first step after Resume is one frame long, so nothing
 of the pause is caught up (clayground#338). In a session it pauses nothing, since a host's pause
 would stop every player's enemies: the menu says the party fights on and
@@ -2010,9 +2010,10 @@ centre along its aim, the way it faces. It flies `bolt.speed` wu a second,
 `bolt.size` wu across, at most `bolt.reach` wu, and hurts the first enemy it
 meets for `bolt.damage` times the knight's atk, less the enemy's defense.
 It is a blow as any other: a guardian's shield takes it from the front,
-and a room's lead or the Warden takes a chip of it on its stance that wears
-the stance - but never below one wear, so a bolt never breaks a stance and
-never opens a lead; the sword's next blow does. A wall or a closed door
+and a room's lead takes it as a swing (issue #364) - into its guard a
+share, in a rest or its retreat all of it, in an opening more; the Warden a
+chip of it -, and it wears the stance, but never below one wear, so a bolt
+never breaks a stance and never opens a lead; the sword's next blow does. A wall or a closed door
 ends it, past its reach it fades out, and it passes the breakables as the
 spitter's shots do. It hurts no knight. It is drawn violet round a white
 core with a light of its own; where it ends sparks fly, and it plays its
@@ -2053,7 +2054,8 @@ for `combo.whirlwind.swing` times atk and still needs full momentum; the
 stun freezes for `combo.stun.freeze` seconds within `combo.stun.reach`, a
 lead or the Warden in it still only losing its wind-up; the bolt deals
 `combo.bolt.damage` times atk, `combo.bolt.size` wu across at
-`combo.bolt.speed`, still a chip on a lead's stance that never breaks it.
+`combo.bolt.speed`, still the bolt's share on a lead's stance and never
+breaking it.
 Each has a name - *Tempest*, *Quake*, *Lance* - that shows over the
 knight as it fires, with a gold ring and sparks round it and the swell
 `sfx/special_surge` over the special's own sound; the stronger whirlwind's
@@ -2236,7 +2238,16 @@ one it would pick shows four faint arcs. Locked, the knight faces it,
 four arcs with arrowheads close in and out round it, the screen's edge
 darkens, and the keys turn with it: W and S walk towards it and away, A
 and D circle it. F again, the enemy falling or `lockBreak` wu away lets
-go. The fight room's enemies are `fightRoomRoster` (Game.qml), the table's
+go. The lock is focus (issue #367, `focus`): locked on a room's lead the
+knight walks at most `focus.walk` wu a second whatever its boots, its
+shield up and its charge each at the lower of that and their speed
+without the lock; its swing, shield, charge and dash keep their timing,
+and the dash or letting go is the way out at full speed; locked on the
+Hollow Warden the same (issue #368). For every lock, on any
+enemy, the knight circles its target at most `focus.circle` degrees a
+second: the share of its walk across the line to the target is cut to
+that, the share along it stays, so close in it moves slower sideways and
+far out nothing changes. The fight room's enemies are `fightRoomRoster` (Game.qml), the table's
 `spawn.fightRoom` unless a dojo eval sets another.
 The other screens of a session see the charge in the state's `s` (4
 charging, 5 full) and the heavy swing as `acted("heavy")`.
@@ -2273,18 +2284,129 @@ A room's lead, its tough enemy, has a stance (issue #271, the table's
 `lead` group): it takes no knockback, no hit, shove or shield dash
 staggers it, and it keeps winding up under hits. Its HP is the tough tier's
 (`enemy.tierHp`), many times a normal enemy's, times its type's
-`enemy.<type>.leadHp`: a grunt or guardian lead has two thirds of it, a
-spitter lead all of it (issue #288). It falls in its openings,
-not to a few swings. A blow outside an
-opening does only `lead.chip` of its damage and wears `lead.wear` off its
-stance, a charged swing `lead.heavyWear`; with no blow for
-`lead.regenDelay` seconds the stance comes back. A parry, a perfect block,
-a charged swing landed while it recovers from its lunge (`lead.recovery`
-seconds, shorter than a full charge: a charge the lunge cancelled is not
-full again in time) or a stance worn to 0 breaks it: an opening, a stagger
-of `lead.openingTime` seconds in which every blow does `lead.openingDamage`
-times its damage. The blow that opens it lands whole, and after the
-opening the stance is full again. A swing parries a lead only when it
+`enemy.<type>.leadHp`: a grunt lead has a third more, a guardian lead a
+tenth more, a spitter or slinger lead all of it (issue #364).
+
+Every good answer to a lead does damage (issue #364). What a blow does
+depends on the moment it lands in:
+
+- **Into its guard** - while the lead stands, walks, winds up or strikes -
+  a blow does `lead.guard` (40 %) of its damage and wears `lead.wear` off
+  its stance, a charged swing `lead.heavyWear`.
+- **In a rest of its string or in its retreat** a blow lands whole, a
+  charged swing too. It wears the stance as well, but opens nothing: a
+  charged swing there no longer opens a lead, as it did before.
+- **In an opening** a blow does `lead.openingDamage` (2 times) its
+  damage, more than at any other moment.
+
+The stance also answers the lead's own strikes - a lunge, a shot or a
+metal ball. One that a held shield stops wears `lead.blockWear` off it,
+and one that hits the knight steadies it, `lead.steady` of it back at
+once. About six blows into the guard or blocked strikes, in any mix,
+break the stance into an opening. Mashing through the strings gets hit,
+and every hit steadies the lead, so mashing seldom opens it. With
+nothing worn for `lead.regenDelay` seconds the stance comes back. A
+parry, a perfect block, a shot or a metal ball sent back, or a stance
+worn to 0 breaks it: an opening, a stagger of `lead.openingTime`
+seconds. The blow that opens it lands whole, the blow that wears it to
+0 at its own share, and after the opening the stance is full again. The
+number over the lead shows what landed, on every screen. The fight
+bench's person pilot fells a grunt or guardian lead in three to five
+exchanges at the Standard duel pace, an exchange being one string of
+the lead's and the knight's answers to it.
+
+A swing right after a block is a riposte (issue #365, `lead.riposte`).
+When the knight's held shield stops a lead's strike - a lunge, a shot or
+a metal ball, not a perfect block, not a crushing blow that breaks the
+shield - a plain swing begun within `lead.riposte.frames` physics steps
+times the duel pace (30 steps, half a second, at Standard; 23 at Swift,
+36 at Deliberate) lands on that lead whole, whatever its stance and past
+a guardian's shield, and in an opening at the opening's share. It wears
+the stance as any blow does. It gives back what that block cost: the
+mana the strike took off the shield and the shield's upkeep since the
+shield rose or since the riposte before, at most `lead.riposte.upkeepBeats`
+of the lead's beats of it, so a knight that holds its shield through a
+string and ripostes every blow ends the string with the mana it began
+with. One stopped strike gives one riposte; a charged swing is never
+one, and a swing that parries is a parry. The riposte shows the word
+`lead.riposte.word` and its number in its own colour over the lead and
+rings the shield's clang (`sfx/shield_clang`) `lead.riposte.pitch`
+semitones up; in a session the other screens hear it too, and the
+host's lead takes it whole. A perfect block still pays more: it opens
+the lead, takes no HP and gives mana back where a held block with its
+riposte comes out even. The Hollow Warden gives one as any lead (issue
+#368); weak and normal enemies give none. The riposte bench blocks a grunt lead's lunge and
+swings after it - on the window's last step, a step later, twice, a
+charged swing, behind the shield -, a guardian lead's too, compares a
+perfect block, holds the shield through every string of a grunt and a
+guardian lead at each pace and ripostes every blow, and checks the
+number on another screen, a blow stopped on a joiner's screen, a
+spitter lead's shot and a slinger lead's ball stopped by the shield, a
+normal grunt and the Warden's riposte:
+
+```
+QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/riposte/riposte.qml
+```
+
+A lead watches until its room's other enemies are down (issue #366,
+`lead.watch`), so the fast fight and the slow duel do not run at once. A
+lead that spots the knight while another enemy of its room still stands -
+one the dungeon or the fight room put there, not a creature out of a
+spawn hole - stands back and watches (`aiState` `watch`): it neither
+comes for the knight nor strikes, a ranged lead holds its fire, it faces
+the knight and backs away at its patrol speed from one within
+`lead.watch.keep` wu. The music counts it as after no knight. When the
+last of them falls it steps forward with its growl and the song moves to
+its duel part. A blow that lands on it - a shot or a metal ball a shield
+sent back among them - wakes it at once, the others still standing;
+nothing else does, no stun, no shove, no knight close by or charging.
+Once woken it watches no more. As it steps forward, its fodder down or
+woken by a blow, every knight within `lockBreak` wu of it that is locked
+on nothing locks on it, each on its own screen (issue #367); the lock's
+key lets go as ever. A lead alone in its room goes for the
+knight at once as before, and the Hollow Warden never watches, not even
+with its adds standing in its phase 2. In a session the host decides,
+and every screen shows the watch and the entrance from the replicated
+`aiState`. The watch bench plays the `watchduel` room - a grunt lead and
+fodder - and checks the watch, a spitter and a slinger lead holding their
+fire, the entrance with its growl and the duel song, a blow and a shot
+sent back waking it and a stun, a shove, a held charge and a missed swing
+not, a lead alone, a spawn hole's creature, the Warden in its phase 2,
+and a host's watching lead on a joiner's screen:
+
+```
+QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/watch/watch.qml
+```
+
+The lock-on bench measures the focus (issue #367) in the `duel` room, the
+lead halted, single-stepping the world: locked on the lead with F the
+knight walks `focus.walk` wu a second, also with the smith's last boots,
+with its shield up no faster than without the lock and charging at the
+lower of `focus.walk` and its charge speed; its swing, charge, shield and
+dash take as many steps locked as not; F again gives the full walk back
+from the next step on; 2 wu off the lead D circles it at `focus.circle`
+degrees a second, 8 wu off it walks `focus.walk`; the middle button locks
+and lets go, a pad's L2 locks, its stick circles as D does and L2 lets
+go. Locked on a weak grunt the knight keeps its full walk and its
+circling is capped the same, far out unchanged. In the `watchduel` room a
+knight locked on nothing locks on the lead as it steps forward and F lets
+go, a blow waking a watching lead locks on it too, one locked on a spawn
+hole's creature stays on it, one beyond
+`lockBreak` does not lock. At the Swift duel pace a guardian lead turns
+its shield slower than `focus.circle`, and the knight, D held and W
+whenever it drifts past 2.1 wu, walks round it. Locked on the Warden the
+knight walks `focus.walk` and 2 wu off it circles at `focus.circle`.
+Every measure places the knight, presses
+its key and steps in one go, so no wall-clock wait lies in it. The watch bench checks that in a session both knights lock on the
+host's lead as it steps forward:
+
+```
+QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/lockon/lockon.qml
+```
+
+The Hollow Warden has the same stance and shares as any lead (issue
+#368; until then it took a tenth of a blow outside an opening and its
+stance had its own wear). A swing parries a lead only when it
 began in the parry window (`lead.parryStart` steps before it lands): a
 swing under way that the lunge runs into is a blow like any other. Nor
 does a swing begun less than `lead.parryRest` steps after the knight's
@@ -2293,9 +2415,25 @@ and the held charge open no lead, a deliberate swing does. The
 stance shows as a bar under the lead, an opening as a flash, a ring, the
 word `lead.word` and the stagger. In a session the host's lead keeps the
 stance: `lead`, `stance` and `opening` are replicated, the knight's own
-screen judges whether its blow opens the lead, and the host opens it.
+screen judges whether its blow opens the lead, and the host opens it; a
+blocked or landed strike on a joiner's knight is told to the host, which
+wears or steadies the stance. The shares bench swings at a grunt lead
+held in each moment - into its guard, in a rest, in its retreat, in an
+opening, a plain and a charged swing - and checks the HP it lost, the
+number shown and the wear, that six blows or six blocked strikes break the
+stance, that a blocked lunge wears it and a landed one steadies it, a
+spitter's shot and a slinger's ball the same, the bolt's shares and a
+shot sent back, the number on another screen, a normal grunt's whole
+blow, and the Warden's shares:
+
+```
+QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/shares/shares.qml
+```
+
 A duel sounds and looks like one (issue #273, the table's `duel` group):
-a lead growls as it spots the knight (`sfx/lead_growl`), and while one
+a lead growls as it spots the knight (`sfx/lead_growl`) - one that
+watched its room's other enemies fight as it steps forward (issue #366)
+-, and while one
 within `music.reach` is after the knight the dungeon song plays its duel
 part, its flow part again once the lead has fallen. Every parry or perfect
 block in the duel and every opening of a lead within reach plays the
@@ -2358,7 +2496,9 @@ fight record counts `ballsBack`, `ballsAimed` and `ballBackHits`. The
 ball bench checks its look beside the spitter's, its bounces against the
 mirror path, its fall, the knight it hurts, the dash, both shields and the
 lead a shield's ball opens, and in a session the same bounces and the
-same turn on both screens and the host's lead opened once:
+same turn on both screens, the host's lead opened once, and a ball of the
+host's lead's that the joiner's shield bounces wearing its stance on the
+host, one that hits the joiner's knight steadying it (issue #364):
 
 ```
 QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/ball/ball.qml
@@ -2368,15 +2508,114 @@ A lead attacks in strings (issue #272), in the arrow slits' beat notation:
 `lead.strings` holds each lead type's - the slinger's among them -, 1 a strike, 2 a feint, 0 a rest,
 `lead.beat` seconds a beat, and the parry ring closes once per beat. A
 feint's wind-up holds `lead.feintHold` longer, its ring standing at
-`lead.feintRing`, then strikes; a rest is a recovery a charged swing
-opens. A knight within `lead.reach` holding a charge is struck first,
-`enemy.minTelegraph` after it is seen, a rest cut short, and the hit
-cancels the charge. `stringName` and `feintHold` are replicated. The
-strings bench steps every string of every lead type and finds the parry
-window on every beat:
+`lead.feintRing`, then strikes; a rest is a recovery, its guard down: a
+blow in it lands whole (issue #364). A knight within `lead.reach` holding a charge is struck first,
+`enemy.minTelegraph` after it is seen, and the hit cancels the charge -
+but not in a rest, which stands its beat (issue #363). `stringName` and
+`feintHold` are replicated. The strings bench steps every string of every
+lead type and finds the parry window on every beat:
 
 ```
 QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/strings/strings.qml
+```
+
+A lead ends each string with a retreat (issue #363, `lead.retreat`), the
+knight's turn: aiState `retreat`, one beat of its pace long (`lead.beat`
+times the duel pace, 1.16 s at Standard). It steps back `lead.retreat.back`
+wu the way its last blow came over the first `lead.retreat.step` of the
+beat, then stands with its guard down: it strikes nobody - no string, no
+blow at a charging knight, no counter -, a guardian's shield stops
+nothing, and a blow landed in it lands whole, a charged swing too, and
+opens nothing (issue #364). A full charge
+(`knight.chargeTime`, 0.6 s) begun as the retreat starts is let go inside
+it at every pace. It looks and sounds like no other state of a lead, on
+every screen, from the replicated aiState: the body dims to
+`lead.retreat.color`, the eyes close to a slit and dim, the ring round a
+lead is gone, a guardian's shield hangs low and faint, the body sags; and
+it sighs, the lead's growl `lead.retreat.pitch` semitones up. Outside a
+rest and the retreat a lead still strikes a charging knight first. The
+Hollow Warden retreats as any lead (issue #368), for one beat of its own:
+its rim dims to `lead.retreat.color` and its stone darkens, and it lets
+its rests stand their beat too. The retreat bench
+plays every lead type's string at each duel pace in the paused fight room
+and checks the retreat's length, its step back, that it strikes nobody,
+that a held charge outlasts it and a charge begun with it lands in it,
+whole,
+the guardian's guard, the look and the sound against every other state
+of a lead, and the Warden's retreat and rest:
+
+```
+QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/retreat/retreat.qml
+```
+
+A room's lead fights at the duel pace (issue #361, the table's `pace`
+group): it plays its side of a duel more slowly than the rest of the
+table gives it, by one factor. The game plays at Standard, factor 1.65;
+the other steps are Swift, 1.3, and Deliberate, 2. A lead's beat
+(`lead.beat`), its count-in, every wind-up of its - a strike's, a
+crushing blow's, a shot's, a guardian's counter, the blow it strikes a
+charging knight with -, a feint's hold, its recovery and its retreat
+after a string (issue #363) last that many times as long: at Standard a melee lead's blows come 1.16 s apart where
+they came 0.7 s apart. It walks, kites and steps back in its wind-up
+that many times slower: a melee lead walks 2.4 wu/s at Standard and 2.0
+at Deliberate, slower than the knight behind its shield (3.0), so the
+knight can back away from it; at Swift it walks 3.1. A guardian lead
+turns its shield at `enemy.shieldTurnSpeed` divided by the factor, 73
+degrees a second at Standard. Against a lead the knight's windows widen
+by the same factor, rounded to physics steps: the parry window
+(`enemy.parryFrames`, `lead.parryStart`) is 15 steps at Standard where
+it is 9, the perfect block (`knight.perfectBlockFrames`) 13 where it is
+8. The lunge itself, the knight's own swing, shield, charge and dash,
+and every weak and normal enemy keep their timing. The Hollow Warden
+plays at the pace too (issue #368): its own beat (`boss.beat`) and
+count-in (`boss.countIn`) the factor times as long, then divided by its
+tempo, its walk divided by the factor and the knight's windows widened.
+The
+game's `duelPace` names the step and `duelPaceFactor` is its factor; in
+a session a lead's blow, shot or ball carries its windows to the knight's
+screen, which judges it at the host's pace. The pace bench plays each
+step in the paused fight room and checks a lead's timings, speeds and
+windows against the factor, and that the weak and normal enemies, the
+knight keep theirs and the Warden plays at it:
+
+```
+QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/pace/pace.qml
+```
+
+The Esc menu's *Duel pace* row, under *Sound*, chooses the step (issue
+#362): A and D, the arrows, a click on the row's arrows or the pad's stick
+left and right turn it a step quicker or slower, from Swift to
+Deliberate and no further, as a volume row turns. The choice is kept with
+the record (`KeyValueStore` "ShapesAndStone", key `duelPace`) at once and
+survives a restart and, in the browser, a reload. In a session the
+host's pace is the party's (the session property `duelPace`): every
+screen plays it, and a joiner's row shows it without arrows, under "The
+host sets the duel pace"; the joiner's own choice stays kept and is the
+one it plays alone again. Only the game's window keeps the pace
+(`keepsDuelPace`, set in `src/Main.qml`): a bench that builds the game,
+the fight bench and the dojo play at Standard whatever is stored, unless
+they set `duelPace` themselves, and leave the stored pace as it was; the
+dojo's row still turns the pace until the next reload. The fight bench's
+pacing check says that every fight it played was at Standard. The duel
+pace bench turns the row with the keys, the mouse and a pad in the duel
+room in a record store of its own and reads the lead's beat at each
+step, starts a new game on that store, checks that a game not keeping
+the pace plays at Standard with another stored, and plays a host and a
+joiner joined over LAN in one process; it exits with the number of
+failed checks:
+
+```
+QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/duelpace/duelpace.qml
+```
+
+The browser pace bench loads the browser game (`packaging/web-bundle.py`)
+in a fresh headless Chromium, turns the row to Deliberate through the
+menu, reloads the page once the store has written it and checks that the
+game starts at Deliberate; it needs Playwright, as the browser pad bench
+does, and exits with the number of failed checks:
+
+```
+python3 tests/browserpace/browserpace.py build/web
 ```
 
 Every third dungeon ends in a boss room (issue #274, the table's `boss`
@@ -2510,7 +2749,7 @@ Clayground's live loader, which the build makes when asked:
 ```
 cmake -S . -B build -DCLAYGROUND_WITH_TOOLS=ON
 cmake --build build --target clayliveloader
-python3 tests/fightbench/run_fightbench.py [--seed 424242] [--answer mix|block|parry|perfect|heavy|whirlwind|stun|bolt|charge|masher|skilled|person] [--special whirlwind|stun|bolt] [--room mixed|flow|duel|guardianduel|spitterduel|ballduel|boss] [--depth 0 | --danger 0.0] [--json out.json]
+python3 tests/fightbench/run_fightbench.py [--seed 424242] [--answer mix|block|parry|perfect|heavy|whirlwind|stun|bolt|charge|masher|skilled|person|shield] [--special whirlwind|stun|bolt] [--room mixed|flow|duel|guardianduel|spitterduel|ballduel|watchduel|boss] [--depth 0 | --danger 0.0] [--json out.json]
 ```
 
 `--answer` is how the scripted knight meets a grunt's or a guardian's
@@ -2551,7 +2790,9 @@ wins. `--room flow` fills the fight room with fodder only, `--room duel`
 with a room's lead alone, a tough grunt, `--room guardianduel` with a
 guardian lead alone (issue #288, `Balance.pacing`), `--room spitterduel`
 with a spitter lead alone, the third kind of lead (issue #315), `--room
-ballduel` with a slinger lead alone, the fourth (issue #322), and in each the
+ballduel` with a slinger lead alone, the fourth (issue #322), `--room
+watchduel` with a grunt lead and fodder in front of it, which it watches
+fight first (issue #366), and in each the
 knight has the sword level it usually has at that depth (`--sword` sets
 another). `--boots N`, in a single fight and with `--pacing`, gives the
 knight the swift boots of level N (`Balance.shop.bootsSpeed`, issue #325);
@@ -2562,13 +2803,19 @@ and strikes in openings, and `person` plays like a person (below). Both
 meet a metal ball as a shot, facing it so the perfect block aims it at
 the lead, as near the lead's way as the shield's arc still meets the
 ball; each fight reports the balls slung, their wall bounces, the ones the
-shield bounced and aimed and the ones that hit.
+shield bounced and aimed and the ones that hit. A fifth, `shield`, is the
+shield-and-riposte pilot (issue #366): it holds the shield through a
+lead's string, raised as an enemy near it winds up, ripostes every blow
+the shield stopped, steps out of a crushing blow's reach instead of
+blocking it - a crushing blow breaks a held shield -, and never times a
+perfect block or a parry; it leaves a watching lead alone and fights the
+fodder first.
 `--pacing` plays the
 rooms at depths 0, 2 and 4 (`Balance.pacing.depths`) with all four
 pilots, four loaders at a time:
 
 ```
-python3 tests/fightbench/run_fightbench.py --pacing [--check] [--rooms flow duel guardianduel spitterduel ballduel boss] [--depths 0 2 4] [--answers charge masher skilled person] [--specials whirlwind stun bolt] [--boots N] [--jobs 4] [--json pacing.json]
+python3 tests/fightbench/run_fightbench.py --pacing [--check] [--rooms flow duel guardianduel spitterduel ballduel watchduel boss] [--depths 0 2 4] [--answers charge masher skilled person] [--specials whirlwind stun bolt] [--boots N] [--jobs 4] [--json pacing.json]
 ```
 
 It prints each fight: per enemy its hits to kill and its time to kill,
@@ -2578,15 +2825,22 @@ sound's pitch kill by kill, the time engaged, the damage taken, the
 openings (an enemy staggered by a parry, a perfect block or a broken
 guard; a lead's by what broke its stance: `parry`, `perfect`, `heavy`,
 `worn` or `shot`), the charges a hit cancelled, the shots a perfect block
-sent back and the ones of them that hit an enemy; and what a player would
-have heard. `--check` adds one PASS
+sent back and the ones of them that hit an enemy; for a lead its exchanges
+- strings in which it wound up a blow - and the HP it lost by the moment
+the blow landed in: its guard, a rest, its retreat or an opening (issue
+#364); and what a player would have heard. `--check` adds one PASS
 or FAIL line per band of `Balance.pacing` and exits 1 when one fails:
 in the flow room each enemy dies to as many hits as `flowHits` gives the
 pilot and no two kills lie more than `flowGap` seconds apart; in either
-duel `masher` and `charge` take at least `duelSlow` seconds or fall, hits
-cancel at least `duelCancelled` of `charge`'s charges (#272), and
+duel `masher` takes at least `mashSlow` times as long to kill the lead as
+`skilled` and the person do, or falls (issue #364), hits
+cancel at least `duelCancelled` of `charge`'s charges (#272) - `charge`
+is held to no time, since a full charge let go in a lead's rest or
+retreat is an answer to its string (issue #363) -, and
 `skilled` kills the lead within `duelSkilled` and takes less damage than
-both. The kill chain's lines (issue #270) read the flow fights' sound
+both; the person fells the lead in `personExchanges` exchanges and
+stands (issue #364); every duel band at the Standard duel pace (issue
+#361). The kill chain's lines (issue #270) read the flow fights' sound
 logs: the death sound climbs a step of the dungeon song's scale over a
 4-kill chain in one of them and falls back after a break in one, and each
 fight's counted chains are the ones its death sounds tell. How a duel
@@ -2619,13 +2873,14 @@ room (issue #319); `--check` tests the bolt. By hand, a bolt at an enemy
 less its defense; one with nothing in line flies `Balance.bolt.reach` and
 ends, an enemy just past it unhurt; one shot at the room's wall 5 wu off
 stops there. In the fights each hit deals the damage the table allows - a
-chip of it on a lead's stance, a guardian's shield's share from its front
--, some from out of the sword's reach, no bolt flies past its reach, and a
-bolt that ends at a wall ends at the room's wall, none outside it. In the
-spitter duel, the one place a knight could stand back and shoot, the
-masher with the bolt takes at least `Balance.pacing.duelSlow` seconds to
-kill the lead, or falls, as the masher must in a duel; the report shows
-the masher's own time beside it.
+lead's share of it by the moment it lands in, a guardian's shield's share
+from its front -, some from out of the sword's reach, no bolt flies past
+its reach, and a bolt that ends at a wall ends at the room's wall, none
+outside it. In the spitter duel, the one place a knight could stand back
+and shoot, the masher with the bolt takes at least
+`Balance.pacing.mashSlow` times as long to kill the lead as `skilled` and
+the person do there, or falls, as the masher must in a duel (issue #364);
+the report shows the masher's own time beside it.
 
 It also enters the combo by hand in the flow room (issue #320): for each
 special the knight's moves away from its aim, then towards it, as a pilot
@@ -2660,7 +2915,9 @@ began, the adds it called, the zones it opened and those that hurt the
 knight. The skilled pilot steps out of a zone while it warns. At each of
 `bossDepths` `--check` adds its bands: `skilled` kills the Warden within
 `bossSkilled` seconds of its engagement and does not fall, `masher` and
-`charge` fall or take at least `bossSlow` times as long. In every boss
+`charge` fall or take at least `bossSlow` times as long, and the person
+with no special fells it in `bossExchanges` exchanges and stands (issue
+#368). In every boss
 fight the Warden's wind-ups and strikes play its toll and nothing screams
 before its adds come, and in no flow or duel fight is its toll heard
 (issue #287). No band checks the spitter duel or the ball duel; `--check`
@@ -2670,8 +2927,16 @@ more, every bounce at the room's walls, and at each depth a ball the
 skilled pilot's shield bounced hits the lead and opens it; and one ball
 slung by hand across the room (`Sandbox.tryBall`) bounces off its walls
 `ball.bounces` times, each where the mirror path off the walls puts it,
-and falls at the next wall. The six rooms are the dojo's
-scenarios `flow`, `duel`, `guardianduel`, `spitterduel`, `ballduel` and `boss` too: a reload lands in them, and an
+and falls at the next wall. The watch duel plays the `shield` pilot at
+each depth and no other, banded by no table; `--check` tests it instead
+(issue #366): it plays at the standard duel pace, the lead watches from
+the start, steps forward within a
+think of its last fodder's fall and not before, no blow on it before,
+growls once as it does, the song's state is its duel part from then to
+its fall, and it falls while the knight stands, the pilot with held
+blocks and ripostes alone - no perfect block, no parry. The seven rooms
+are the dojo's scenarios `flow`, `duel`, `guardianduel`, `spitterduel`,
+`ballduel`, `watchduel` and `boss` too: a reload lands in them, and an
 edit of `Balance.pacing` changes who stands there.
 
 **The person pilot** (issue #315). The other pilots play frame-perfectly or mash, so a fight can pass the
@@ -2696,6 +2961,14 @@ both in `Balance.pacing.person`:
   fight of ten answers to luck. A miss is one window early - a swing under way before
   the parry window, the shield up before the perfect block's, an ordinary
   block - or late, no press before the blow lands, as the seed rolls.
+  The window is the enemy's own: a lead's, wider at its duel pace, is
+  missed by as much more (issue #361).
+- **Shield and riposte**, `block: 0.5`: every other strike of a room's
+  lead - not its crushing blows, the Warden's too (issue #368) - it meets with a held
+  shield, raised as it sees the wind-up, and a riposte 0.25 s after the
+  shield stopped the blow (issue #365). The block has no timing to miss;
+  the riposte is an answer like a parry and is missed in turn with the
+  others, a missed one being late: no swing in its window.
   Zones are not missed, only seen late. A spitter's shot begins with the
   spitter's wind-up, which a person sees, not with its flight.
 
@@ -2724,7 +2997,9 @@ without falling within the bench's 180 s. A `LOSE` (fell, or still
 fighting at 180 s) in a fight meant to be beatable - every flow room,
 every duel, the Warden at depth 2, 5 and 8 - is a finding: a tuning issue
 for that fight, not a reason to change the pilot. Since issue #330 it wins
-every one of them on the bench's seed, the Warden in about 76 to 80 s. A win is not a promise:
+every one of them on the bench's seed; since the Warden plays by a lead's
+duel rules (issue #368) it beats it in 12 exchanges, 61 to 68 s. A win is
+not a promise:
 the pilot knows every string, never panics and never strays, so it is the
 least a person needs, and the owner's playtest still judges the rest.
 
@@ -2785,6 +3060,15 @@ growls as it spots the knight and the music moves to its duel part (`eval
 logSounds = true` and `eval soundLog` show the growl and the stings), F
 locks on it and closes the view in, and an opening plays the slow motion;
 an edit of the table's `duel` group changes them after a reload. The
+watch (issue #366) is tried in the `fight` scenario, whose guardian lead
+watches its grunts and its spitter fight, and in `watchduel`: the lead
+stands back until its fodder is down, then growls and comes on with the
+duel song; a blow on it while it watches wakes it at once; an edit of
+`lead.watch` changes how far it keeps after a reload. The focus (issue
+#367) is tried in `watchduel` too: as the lead steps forward the knight
+locks on it and walks slowly round it, F lets go and the full walk is
+back; an edit of the table's `focus` group changes the walk and the cap
+on circling after a reload. The
 dojo starts muted: M lets them be heard. The reload bench does all four
 through the inspector: it
 changes `knight.chargeTime` in the loaded copy of the table, reloads and
@@ -3280,12 +3564,25 @@ rhythm. Its numbers are the table's `boss` group.
 |-----------|-------|
 | **Shape** | Large hollow stone hexagon, a frame turning in its hollow |
 | **Color** | Stone grey (#4A4E57), its core glowing orange-red (#FF5A2A) in phase 2 |
-| **Health** | 2000 at its first appearance, 5 % more each time after, with depth (up to depth 4) and party |
+| **Health** | 1300 at its first appearance (2000 until issue #368), 5 % more each time after, with depth (up to depth 4) and party |
 | **Phases** | 2 |
 
+**Its duel (issue #368):** it fights by the same rules as a room's lead.
+It plays at the duel pace you chose, its own slow beat stretched by it.
+Each string ends in a retreat, a beat in which it steps back, its rim
+dims and its stone darkens, and every blow lands whole. Every good
+answer does damage: a blow into its guard a share, one in a rest or its
+retreat all of it, one in an opening twice. A swing right after your held
+shield stopped its blow is a riposte, whole, with the block's mana back.
+Its stance breaks to about six guarded blows or blocked strikes, a
+parry or a perfect block. Locked on it, your knight walks at the duel's
+pace. With 1300 HP where it had 2000, the fight bench's person-like pilot
+beats it in about a dozen exchanges at its first three appearances. It
+never watches.
+
 **Phase 1 (100%-50% HP):** three strings of strikes, rests and a feint on
-a slow beat, each appearance a little faster. Parries, perfect blocks and
-a charged swing into its recovery open it.
+its slow beat, each appearance a little faster. Parries, perfect blocks
+and a worn stance open it.
 
 **Phase 2 (below 50% HP):** three weak grunts come out of the floor, three
 more at 25 %; it plays its strings 25 % faster; every few seconds a zone
