@@ -252,16 +252,22 @@ Window {
               + ", " + growls(game) + " growl)")
         s.halt(); s.die("")
         // A spawn hole's creature of its room keeps no lead watching
+        // standing in the room, out of a hole from the start, before the
+        // lead first sees the knight
         for (let o of f) o.die("")
-        let h = watchingLead(0, 5)
-        let x = spawnLead("grunt", 0, -4)
-        x.tier = 1
-        x.lead = false
-        x.fromHole = "1,1"
+        put(p, game._fightRoomCx, game._fightRoomCy)
+        game.spawnEnemy(p.xWu, p.yWu - 4, 1, "grunt", undefined, "1,1")
+        let x = game.enemies[game.enemies.length - 1]
         x.halt()
-        stepN(30)
-        check(h.aiState !== "watch" && x.roomIndex === h.roomIndex,
-              "a spawn hole's creature in its room keeps no lead watching (" + h.aiState + ")")
+        game.spawnEnemy(p.xWu, p.yWu + 5, 2, "grunt")
+        let h = game.enemies[game.enemies.length - 1]
+        h.crushChance = 0
+        let seenH = new Set()
+        for (let i = 0; i < 30; i++) { Clayground.physicsStep(1); seenH.add(h.aiState) }
+        check(alive(x) && x.fromHole === "1,1" && !x.lead && x.roomIndex === h.roomIndex
+              && !seenH.has("watch") && seenH.has("chase"),
+              "a spawn hole's creature standing in its room keeps no lead watching: it spots the knight and "
+              + "goes for it (states " + Array.from(seenH).join(", ") + ")")
         h.halt(); h.die("")
         x.die("")
     }
