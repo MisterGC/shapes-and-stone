@@ -343,6 +343,18 @@ ClayWorld2d {
         shieldClangSound.play(gain === undefined ? 1 : gain, pitch)
         logSound("sfx/shield_clang", perfect ? "perfectBlock" : "block", pitch, _gainDist(gain), gain)
     }
+    // A riposte landed (Balance.lead.riposte, issue #365): the shield's
+    // clang, higher, on a player of its own so it rings over the block's
+    SfxPlayer {
+        id: riposteSound
+        source: "../sound/sfx/shield_clang.sfx.json"
+        volume: muted ? 0 : Balance.lead.riposte.volume * soundVolume
+    }
+    function playRiposte(gain) {
+        let pitch = Balance.lead.riposte.pitch
+        riposteSound.play(gain === undefined ? 1 : gain, pitch)
+        logSound("sfx/shield_clang", "riposte", pitch, _gainDist(gain), gain)
+    }
 
     function playSwordSwing(gain) {
         swordSwingSound.triggerOneShot(gain === undefined ? 1 : gain)
@@ -747,6 +759,20 @@ ClayWorld2d {
             leadGrowlSound.play(gain)
             logSound("sfx/lead_growl", "growl", 0, _distTo(xWu, yWu), gain)
         }
+    }
+    // A room's lead retreats after its string: its growl, higher and
+    // softer (Balance.lead.retreat), fading as the growl does
+    SfxPlayer {
+        id: leadRetreatSound
+        source: "../sound/sfx/lead_growl.sfx.json"
+        volume: muted ? 0 : Balance.lead.retreat.volume * soundVolume
+    }
+    function playLeadRetreat(xWu, yWu) {
+        let gain = _gainAt(xWu, yWu)
+        if (gain <= 0) return
+        let pitch = Balance.lead.retreat.pitch
+        leadRetreatSound.play(gain, pitch)
+        logSound("sfx/lead_growl", "retreat", pitch, _distTo(xWu, yWu), gain)
     }
 
     // The dungeon song's sting (Balance.duel): for a parry or a perfect
@@ -1272,9 +1298,10 @@ ClayWorld2d {
             if (!e || e.destroyed) return
             if (blow.kind === "damage")
                 e.takeRemoteBlow(blow.amount, blow.x, blow.y, fromId, blow.heavy === true, blow.opens || "",
-                                 blow.spare === true)
+                                 blow.spare === true, blow.whole === true)
             else if (blow.kind === "stagger") e.stagger(blow.seconds)
             else if (blow.kind === "open") e.open(blow.cause)
+            else if (blow.kind === "met") e.strikeMet(blow.result)
             else if (blow.kind === "push") e.shove(blow.dx, blow.dy, blow.speed)
             else if (blow.kind === "stun") e.stun(blow.seconds)
         }
@@ -1318,11 +1345,13 @@ ClayWorld2d {
         onShotReceived: (shot) => {
             if (screen !== "game" || _shotsBack[shot.id]) return
             _flyShot(shot.id, shot.x, shot.y, shot.dx, shot.dy, shot.damage, shot.pf)
+            _shotBy(shot.id, _enemyById[shot.by])
             playSpitShot(shot.x, shot.y)
         }
         onBallReceived: (b) => {
             if (screen !== "game" || _ballsDone[b.id] || _ballById[b.id]) return
             _flyBall(b.id, b.x, b.y, b.dx, b.dy, b.damage, b.pf)
+            _shotBy(b.id, _enemyById[b.by])
             playBallShot(b.x, b.y)
         }
         onStruckReported: (fromId, report) => {
@@ -1462,13 +1491,18 @@ ClayWorld2d {
         let result = player.takeDamage(blow.atk, blow.x, blow.y, blow.size, crush, blow.dx, blow.dy, blow.pf)
         // A blocked one throws the host's enemy back off the shield; a
         // perfect block staggers it, as it does an enemy of this node's,
-        // a crushing blow's for the full stagger, and opens a lead
+        // a crushing blow's for the full stagger, and opens a lead; a
+        // block wears a lead's stance, a hit steadies it (issue #364)
         let e = _enemyById[blow.id]
         if (result === "blocked" && e && !e.destroyed) e.recoil(player)
         if (result === "perfect" && e && !e.destroyed) {
             if (e.lead) e.open("perfect")
             else e.stagger(crush ? Balance.enemy.stagger : Balance.knight.perfectBlockStagger)
         }
+        if (e && !e.destroyed) e.strikeMet(result)
+        // A lead's blow the held shield stopped: a riposte's window opens
+        // (Balance.lead.riposte, issue #365)
+        if (result === "blocked" && e && !e.destroyed) player.riposteOpen(e)
         _struck(blow.id, result)
     }
     // Host: another node's knight killed an enemy
@@ -3594,6 +3628,8 @@ ClayWorld2d {
         property int parries: 0
         property int blocks: 0
         property int perfectBlocks: 0
+        // Ripostes that landed on a lead (Balance.lead.riposte, issue #365)
+        property int ripostes: 0
         // Crushing blows that broke the held shield
         property int crushed: 0
         // Whirlwinds that hit an enemy, and the enemies they hit
@@ -3640,7 +3676,7 @@ ClayWorld2d {
     function resetFightRecord() {
         let r = fightRecord
         r.damageDealt = 0; r.damageTaken = 0; r.parries = 0; r.blocks = 0
-        r.perfectBlocks = 0; r.crushed = 0; r.whirlwinds = 0; r.whirlHits = 0
+        r.perfectBlocks = 0; r.ripostes = 0; r.crushed = 0; r.whirlwinds = 0; r.whirlHits = 0
         r.stuns = 0; r.stunFrozen = 0; r.stunInterrupted = 0
         r.bolts = 0; r.boltHits = 0; r.strongSpecials = 0
         r.shotsBack = 0; r.shotBackHits = 0
@@ -3716,6 +3752,7 @@ ClayWorld2d {
             r.perfectBlocks++
             if (duelEngaged) playSting()
             break
+        case "riposte": r.ripostes++; break
         case "crushed": r.crushed++; break
         case "whirlwind": r.whirlwinds++; break
         case "whirlHit": r.whirlHits++; break
@@ -7071,16 +7108,36 @@ ClayWorld2d {
     // another's, which reported it
     signal shotSentBack(string shotId, bool local)
     // perfectFrames is its shooter's perfect-block window in physics steps
-    // (Enemy.perfectFrames), 0 or none for the knight's own
-    function spawnProjectile(px, py, dirX, dirY, damage, perfectFrames) {
+    // (Enemy.perfectFrames), 0 or none for the knight's own; shooter the
+    // enemy that fired it, if any
+    function spawnProjectile(px, py, dirX, dirY, damage, perfectFrames, shooter) {
         let id = "shot" + (++_shotCount)
         let pf = perfectFrames > 0 ? perfectFrames : 0
         if (session.connected && session.isHost)
-            session.sendShot({id: id, x: px, y: py, dx: dirX, dy: dirY, damage: damage, pf: pf})
+            session.sendShot({id: id, x: px, y: py, dx: dirX, dy: dirY, damage: damage, pf: pf,
+                              by: shooter ? shooter.objectId : ""})
         _flyShot(id, px, py, dirX, dirY, damage, pf)
+        _shotBy(id, shooter)
+    }
+    // The enemy that fired each shot and slung each ball in flight, by its
+    // id, on every node: a lead's stance answers what a knight's shield
+    // made of it as of its lunge (Enemy.strikeMet, issue #364)
+    property var _shooterOf: ({})
+    function _shotBy(id, shooter) {
+        if (shooter) _shooterOf[id] = shooter
+    }
+    // This node's knight met shot or ball id: result as Player.takeDamage
+    // says it, told to the enemy that fired it; one its held shield
+    // stopped opens a riposte's window on a lead (Balance.lead.riposte)
+    function _shotMet(id, result) {
+        let e = _shooterOf[id]
+        delete _shooterOf[id]
+        if (e && !e.destroyed && e.strikeMet) e.strikeMet(result)
+        if (result === "blocked" && e && !e.destroyed && player && player.riposteOpen) player.riposteOpen(e)
     }
     // This node's knight met shot id; sent back ("perfect") from (x, y)
     function shotLanded(id, result, x, y) {
+        _shotMet(id, result)
         shotEnded(id, result, true)
         let report = {source: "shot", id: id, result: result}
         if (result === "perfect") {
@@ -7186,18 +7243,21 @@ ClayWorld2d {
     // A slinger slings a ball from its centre (x, y) along (dx, dy),
     // damage the blow it deals a knight: the host's on every node.
     // perfectFrames is its slinger's perfect-block window, as a shot's
-    function spawnBall(x, y, dx, dy, damage, perfectFrames) {
+    function spawnBall(x, y, dx, dy, damage, perfectFrames, shooter) {
         let id = "ball" + (++_ballCount)
         let pf = perfectFrames > 0 ? perfectFrames : 0
         if (session.connected && session.isHost)
-            session.sendBall({id: id, x: x, y: y, dx: dx, dy: dy, damage: damage, pf: pf})
+            session.sendBall({id: id, x: x, y: y, dx: dx, dy: dy, damage: damage, pf: pf,
+                              by: shooter ? shooter.objectId : ""})
         playBallShot(x, y)
+        _shotBy(id, shooter)
         return _flyBall(id, x, y, dx, dy, damage, pf)
     }
     // This node's knight met ball id: "hit" where it fell at (x, y), or
     // "blocked" or "perfect" where its shield turned it there, along
     // (dx, dy)
     function ballLanded(id, result, x, y, dx, dy) {
+        _shotMet(id, result)
         let report = {source: "ball", id: id, result: result, x: x, y: y}
         if (result === "blocked" || result === "perfect") {
             report.dx = dx
@@ -7581,6 +7641,7 @@ ClayWorld2d {
         }
         _shotById = {}
         _shotsBack = {}
+        _shooterOf = {}
         for (let id in _ballById) {
             try { if (_ballById[id] && !_ballById[id].destroyed) _ballById[id].vanish() } catch(err) {}
         }

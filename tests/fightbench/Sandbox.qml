@@ -94,8 +94,12 @@ Item {
         _shotsSeen = new Map()
         _shotPlans = new Map()
         _zonesSeen = new Map()
-        personAnswers = { parry: 0, perfect: 0, shot: 0 }
-        personMissed = { parry: 0, perfect: 0, shot: 0 }
+        personAnswers = { parry: 0, perfect: 0, shot: 0, riposte: 0 }
+        personMissed = { parry: 0, perfect: 0, shot: 0, riposte: 0 }
+        personBlocks = 0
+        _leadStrikes = 0
+        _riposteSeen = -1
+        _ripostePlan = null
         personFastest = -1
         _answerCount = 0
         _missPhase = answer === "person" ? missPhaseOf(s, room, danger) : 0
@@ -163,8 +167,10 @@ Item {
     // "reach"), how far it flew, where it ended, how far from the room's
     // centre along either axis, and for an enemy its type, whether a
     // lead, the damage it dealt and the damages the table allows it -
-    // bolt.damage times atk less its defense, a chip of that on a lead's
-    // stance, that much in an opening, a guardian's shield's share of it
+    // bolt.damage times atk less its defense, on a lead its share of that
+    // (Enemy.leadShare: into its guard or whole in a rest or its retreat,
+    // the moment it landed in maybe past by now), that much in an opening,
+    // a guardian's shield's share of it
     property var boltEnds: []
     property bool _boltsFollowed: false
     function boltEnded(id, how, enemy, dealt, x, y, travelled, own) {
@@ -174,9 +180,11 @@ Item {
         if (how === "enemy" && enemy) {
             let p = game.player
             let base = Math.max(Balance.minDamage, Math.round(p.atk * Balance.bolt.damage) - enemy.def)
+            let shares = enemy.boss ? [Balance.lead.warden.chip] : [Balance.lead.guard, 1]
             let allowed = enemy.lead && enemy.opening ? [Math.floor(base * Balance.lead.openingDamage)]
-                : enemy.lead ? [Math.max(Balance.minDamage, Math.round(base * Balance.lead.chip))] : [base]
-            if (enemy.enemyType === "guardian") allowed.push(Math.floor(allowed[0] * Balance.enemy.blockedShare))
+                : enemy.lead ? shares.map(c => Math.max(Balance.minDamage, Math.round(base * c))) : [base]
+            if (enemy.enemyType === "guardian")
+                allowed = allowed.concat(allowed.map(a => Math.floor(a * Balance.enemy.blockedShare)))
             Object.assign(b, { type: enemy.enemyType, lead: enemy.lead, dealt: dealt, allowed: allowed })
         }
         boltEnds.push(b)
@@ -209,6 +217,8 @@ Item {
         let f = { ref: e, type: e.enemyType, tier: e.tier, lead: e.lead, hp: e.maxHp, lastHp: e.hp,
                   lastState: e.aiState, lastStance: e.stance, engagedAt: null, firstHitAt: null,
                   diedAt: null, hits: 0, openings: 0, opened: {}, openedAt: [],
+                  strings: [], lastWindUps: e.windUps, lastOpening: e.opening,
+                  dealtBy: { guard: 0, rest: 0, retreat: 0, opening: 0 },
                   cameAt: steps > 0 ? now() : 0,
                   stuns: [], lastStunAt: null, frozen: null, frozenSpans: [] }
         // A lead's openings by what broke its stance (Enemy.open), and when
@@ -252,6 +262,20 @@ Item {
             type: f.type, tier: f.tier, lead: f.lead, hp: f.hp,
             engagedAt: f.engagedAt, firstHitAt: f.firstHitAt, diedAt: f.diedAt,
             hits: f.hits, openings: f.openings, opened: f.opened, openedAt: f.openedAt,
+            // A lead's strings (Balance.lead.strings, issue #364), the one
+            // it died in among them: each one's name, when it began, its
+            // wind-ups and how it ended - "retreat" (played out), "open"
+            // (an answer opened the lead), "died", "running" (the fight
+            // stopped) or the state it went into. An exchange is a string
+            // in which the lead wound up at least one blow
+            strings: f.strings.map(x => ({ name: x.name, at: x.at, windUps: x.windUps, end: x.end })),
+            exchanges: f.strings.filter(x => x.windUps > 0).length,
+            // The HP a lead lost by the moment the blow landed in (issue
+            // #364), as the step before it saw the lead: "opening",
+            // "retreat", "rest" (a rest of a string or its recovery) or
+            // "guard" (any other); the killing blow's by the last step it
+            // was seen
+            dealtBy: f.dealtBy,
             // Its stuns, and each span it stood frozen (issue #318): from
             // the last stun that froze it to its thaw, how far it moved and
             // the state it thawed into; open at the end when it died
@@ -291,6 +315,9 @@ Item {
             parries: r.parries,
             blocks: r.blocks,
             perfectBlocks: r.perfectBlocks,
+            // Ripostes that landed on a lead (Balance.lead.riposte, issue
+            // #365), as the game's record counts them
+            ripostes: r.ripostes,
             // Shots a perfect block sent back, and the ones that hit an
             // enemy (Balance.projectile)
             shotsBack: r.shotsBack,
@@ -358,6 +385,8 @@ Item {
             person: answer !== "person" ? null : {
                 reaction: Balance.pacing.person.reaction, miss: Balance.pacing.person.miss,
                 answers: personAnswers, missed: personMissed,
+                // The lead's strikes it met with a held shield (issue #365)
+                blocks: personBlocks, block: Balance.pacing.person.block,
                 fastest: personFastest < 0 ? null : round3(personFastest),
                 // Its special (issue #344): which, its presses, the ones
                 // that went off, and its presses one window early or late
@@ -399,13 +428,17 @@ Item {
             let e = f.ref
             if (!alive(e)) {
                 f.diedAt = t
+                let last = f.strings.length > 0 ? f.strings[f.strings.length - 1] : null
+                if (last && last.end === "running") last.end = "died"
                 if (f.lastHp > 0) {
+                    f.dealtBy[momentOf(f)] += f.lastHp
                     f.hits++
                     if (f.firstHitAt === null) f.firstHitAt = t
                 }
                 continue
             }
             if (e.hp < f.lastHp) {
+                f.dealtBy[momentOf(f)] += f.lastHp - e.hp
                 f.hits++
                 if (f.firstHitAt === null) f.firstHitAt = t
             }
@@ -414,11 +447,37 @@ Item {
             if (into) engaged = true
             if (into && f.engagedAt === null) f.engagedAt = t
             if (e.aiState === "stagger" && f.lastState !== "stagger") f.openings++
+            trackString(f, e, t)
+            f.lastOpening = e.opening
             trackFrozen(f, e, t)
             f.lastState = e.aiState
             f.lastStance = e.stance
         }
         if (engaged) engagedSeconds += dt
+    }
+
+    // A lead's string begun, its wind-ups, its end: a string ends on the
+    // step its name is gone (or another's stands), going into the state
+    // seen then
+    function trackString(f, e, t) {
+        let cur = f.strings.length > 0 ? f.strings[f.strings.length - 1] : null
+        let running = !!cur && cur.end === "running"
+        if (running && e.stringName !== cur.name) {
+            cur.end = e.opening ? "open" : e.aiState
+            running = false
+        }
+        if (!running && e.stringName !== "") {
+            cur = { name: e.stringName, at: t, w0: f.lastWindUps, windUps: 0, end: "running" }
+            f.strings.push(cur)
+            running = true
+        }
+        if (running) cur.windUps = e.windUps - cur.w0
+        f.lastWindUps = e.windUps
+    }
+    // The moment a blow landed in, by the state the step before saw
+    function momentOf(f) {
+        return f.lastOpening ? "opening" : f.lastState === "retreat" ? "retreat"
+            : f.lastState === "recovery" ? "rest" : "guard"
     }
 
     // A frozen span (issue #318): it begins on the step the enemy is seen
@@ -1338,6 +1397,15 @@ Item {
     // (aiState "shoot"), which the person sees, not with its flight. The
     // times are the physics clock's, the game's own: a slow motion gives
     // it no more.
+    // A room's lead's strikes - not its crushing blows, not the Warden's -
+    // it meets with the shield and a riposte at Balance.pacing.person.block
+    // of them, in turn, the others with a parry (issue #365): it raises
+    // the shield as it sees the wind-up and holds it until the blow lands,
+    // a held block with no timing to miss; once its shield stopped the
+    // blow it lowers it and swings reaction seconds later, a riposte
+    // (Balance.lead.riposte). A riposte is an answer as a parry is: missed
+    // in turn with the others, and a missed one is late, no swing in its
+    // window. In the window it swings at the lead only so.
     readonly property real reaction: Balance.pacing.person.reaction
     readonly property real missShare: Balance.pacing.person.miss
     // Per enemy the attack it is in: {n, at, endedAt, last}, its count,
@@ -1353,6 +1421,14 @@ Item {
     property var personAnswers: ({ parry: 0, perfect: 0, shot: 0 })
     property var personMissed: ({ parry: 0, perfect: 0, shot: 0 })
     property real personFastest: -1
+    // The lead's strikes met with the shield, the lead's strikes planned
+    // so far (the block's turn), the block the last riposte was planned
+    // for (Player._riposteFrom) and that plan: {e, at, miss}, at the
+    // physics step (Player._steps) it swings on
+    property int personBlocks: 0
+    property int _leadStrikes: 0
+    property int _riposteSeen: -1
+    property var _ripostePlan: null
     // Answers so far, and where in the share's turn the first miss lies
     property int _answerCount: 0
     property real _missPhase: 0
@@ -1430,6 +1506,14 @@ Item {
         let a = _attacks.get(e), plan = _personPlans.get(e)
         if (plan && plan.n === a.n) return plan
         let kind = e.aiState === "crush" || e.crushing ? "perfect" : "parry"
+        if (kind === "parry" && e.riposteable === true && blockTurn()) {
+            // A held block has no timing to miss: no answer of its own
+            plan = { n: a.n, kind: "block", miss: false, early: false, pressed: false }
+            _personPlans.set(e, plan)
+            personBlocks++
+            answered(a.at)
+            return plan
+        }
         let m = rollMiss()
         plan = { n: a.n, kind: kind, miss: m.miss, early: m.early, pressed: false }
         _personPlans.set(e, plan)
@@ -1437,6 +1521,40 @@ Item {
         if (m.miss) personMissed[kind]++
         answered(a.at)
         return plan
+    }
+    // Whether the lead's next strike is met with the shield: block of them,
+    // in turn
+    function blockTurn() {
+        let n = _leadStrikes++
+        let share = Balance.pacing.person.block
+        return Math.floor((n + 1) * share + 1e-9) > Math.floor(n * share + 1e-9)
+    }
+    // The riposte after a block of the person's: "swing" on the step it
+    // swings, "hold" in the window before it, or after a missed one until
+    // the window is over, "" otherwise
+    function personRiposte(p) {
+        let e = p._riposteLead
+        if (alive(e) && p._riposteFrom !== _riposteSeen) {
+            _riposteSeen = p._riposteFrom
+            let m = rollMiss()
+            personAnswers.riposte++
+            if (m.miss) personMissed.riposte++
+            _ripostePlan = { e: e, miss: m.miss, at: p._riposteFrom + Math.round(reaction * 60),
+                             until: p._riposteFrom + e.riposteFrames }
+        }
+        let plan = _ripostePlan
+        if (!plan || !alive(plan.e) || p._steps > plan.until) {
+            _ripostePlan = null
+            return ""
+        }
+        if (plan.miss || p._steps < plan.at) return "hold"
+        _ripostePlan = null
+        letGo(p)
+        p.isBlocking = false
+        face(p, plan.e)
+        stand(p)
+        p.attack()
+        return "swing"
     }
     // The nearest attack within reach the person has seen, as answerThreat
     function personThreat(p, foes) {
@@ -1468,6 +1586,10 @@ Item {
         face(p, e)
         stand(p)
         let pf = e.parryFrames
+        if (plan.kind === "block") {
+            p.isBlocking = true
+            return
+        }
         if (plan.kind === "parry") {
             p.isBlocking = false
             if (!plan.miss) {
@@ -1638,12 +1760,22 @@ Item {
                 return true
             })) return
         if (personSpecial === "stun" && personSpecialNow(p, foes)) return
+        let riposte = personRiposte(p)
+        if (riposte === "swing") return
         let threat = personThreat(p, foes)
         if (threat) {
             answerPerson(p, threat)
             return
         }
         let near = nearest(p, foes), target = near.e
+        // In a riposte's window it swings at the lead only as the riposte
+        if (riposte === "hold") {
+            letGo(p)
+            p.isBlocking = false
+            face(p, _ripostePlan.e)
+            stand(p)
+            return
+        }
         if (personShot(p, dt, near.d > 1.3 ? target : null, target)) return
         if (personSpecial !== "" && personSpecial !== "stun" && personSpecialNow(p, foes)) return
         letGo(p)
