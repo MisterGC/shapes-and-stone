@@ -2390,8 +2390,11 @@ go. Locked on a weak grunt the knight keeps its full walk and its
 circling is capped the same, far out unchanged. In the `watchduel` room a
 knight locked on nothing locks on the lead as it steps forward and F lets
 go, one locked on a spawn hole's creature stays on it, one beyond
-`lockBreak` does not lock; locked on the Warden the knight keeps its full
-walk. The watch bench checks that in a session both knights lock on the
+`lockBreak` does not lock. At the Swift duel pace a guardian lead turns
+its shield slower than `focus.circle`, and the knight, D held and W
+whenever it drifts past 2.1 wu, walks round it. Locked on the Warden the
+knight keeps its full walk. Every measure places the knight, presses
+its key and steps in one go, so no wall-clock wait lies in it. The watch bench checks that in a session both knights lock on the
 host's lead as it steps forward:
 
 ```
