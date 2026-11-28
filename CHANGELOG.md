@@ -6,7 +6,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.7.0] - 2026-11-22
+## [0.7.0] - 2026-11-28
+
+Fights against a room's lead and against the Hollow Warden become slow duels you can read and learn. A lead moves and strikes at a slower duel pace, ends each string with a retreat that is your turn, takes damage from every good answer, and a swing right after your held shield stopped its blow is a riposte. A lead waits until the other enemies of its room are down, locking on it slows your knight to the duel's pace, and the Esc menu sets how slow duels are. Weak and normal enemies fight as before. Built on Clayground v2026.13.
+
+**Play:** open https://mistergc.dev/shapes-and-stone/ in a current browser.
+
+Not yet playtested by hand: everything new was played by the test pilots. The one that plays like a person fells every melee lead in three or four exchanges and the Warden in twelve at its first three appearances; one that only holds the shield and ripostes fells a watching lead at every depth without falling. Co-op was checked with two games in one process, not over the network. The two new sounds, the retreat's growl and the riposte's clang, both samples the game had, pitched, still wait for a verdict by ear.
 
 ### Added
 
@@ -308,7 +314,8 @@ The first playable Shapes & Stone: a knight goes down a dungeon depth by depth, 
 - A scripted fight bench reports the same numbers on every run of a seed. (#34)
 - A same-world check runs two games, host and joiner, and compares every enemy's position, HP and AI state; it passes 10 Local and 10 Cloud runs in a row. (#14, #64)
 
-[Unreleased]: https://github.com/MisterGC/shapes-and-stone/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/MisterGC/shapes-and-stone/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/MisterGC/shapes-and-stone/releases/tag/v0.7.0
 [0.6.0]: https://github.com/MisterGC/shapes-and-stone/releases/tag/v0.6.0
 [0.5.0]: https://github.com/MisterGC/shapes-and-stone/releases/tag/v0.5.0
 [0.4.2]: https://github.com/MisterGC/shapes-and-stone/releases/tag/v0.4.2

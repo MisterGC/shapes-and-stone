@@ -56,7 +56,7 @@ endforeach()
 
 clay_app(shapes_and_stone
 
-    VERSION 0.6.0
+    VERSION 0.7.0
 
     LINK_LIBS
         Qt::Core
