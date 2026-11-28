@@ -85,7 +85,8 @@ Balance.pacing.bossDepths instead (2, 5 and 8, the Warden's first three
 appearances) unless --depths is given, and at each of them "skilled"
 kills the Warden within bossSkilled seconds of its engagement and does
 not fall, "masher" and "charge" fall or take at least bossSlow times as
-long. The skilled pilot steps out of a floor zone of the Warden's while
+long, and the person fells it in bossExchanges exchanges and stands
+(issue #368). The skilled pilot steps out of a floor zone of the Warden's while
 it warns. In every boss fight the Warden's wind-ups and strikes play its
 toll and nothing screams before its adds come; in no flow or duel fight
 is its toll heard (issue #287). No band checks the spitter duel or the
@@ -754,6 +755,26 @@ def check_person_exchanges(results, bands):
     return out
 
 
+def check_person_warden(results, bands):
+    """(ok, line) per boss fight the person played with no special at one
+    of bossDepths (issue #368): it fells the Warden in bossExchanges
+    exchanges, strings of the Warden's in which it wound up a blow, and
+    stands"""
+    lo, hi = bands["bossExchanges"]
+    out = []
+    for r in results:
+        if (r["answer"] != PERSON or r.get("special") or r["room"] != "boss"
+                or r["depth"] not in bands["bossDepths"]):
+            continue
+        w = next((e for e in r["enemies"] if e["type"] == "warden"), None)
+        n = w.get("exchanges") if w else None
+        ok = r["outcome"] == "cleared" and n is not None and lo <= n <= hi
+        what = f"{n} exchanges" if n is not None else "no Warden"
+        out.append((ok, f"boss depth {r['depth']} sword {r['sword']} person: fells the Warden in {lo}-{hi} "
+                        f"exchanges and stands ({what}, {r['outcome']}, {fmt_s(w['ttkEngaged'] if w else None)})"))
+    return out
+
+
 def check_person_misses(results, person):
     """(ok, line) for the person's misses (issue #315), when it played: over
     all its fights they lie within missSlack of its share miss - the pilot's
@@ -1410,6 +1431,7 @@ def pacing(args, loader):
     if args.check and person:
         lines += check_person_misses(ordered, ordered[0]["pacing"]["person"])
         lines += check_person_exchanges(ordered, ordered[0]["pacing"])
+        lines += check_person_warden(ordered, ordered[0]["pacing"])
         lines += check_person_specials(ordered) + check_person_hurt(ordered)
     if args.check:
         lines += check_stun(ordered) + check_bolt(ordered) + check_ball(ordered) + check_watch(ordered)

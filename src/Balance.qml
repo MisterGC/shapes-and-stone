@@ -819,9 +819,11 @@ QtObject {
         // three appearances - with the sword the knight usually has there.
         // At each of them "skilled" kills it within bossSkilled seconds of
         // its engagement and does not fall; "masher" and "charge" fall or
-        // take at least bossSlow times as long (issue #289). Since the
-        // Warden plays by a lead's duel rules at the Standard pace (issue
-        // #368) and has 1300 HP where it had 2000, "skilled" kills it in 44 to 49 s where it took 60 to 90,
+        // take at least bossSlow times as long (issue #289); the person,
+        // with no special, fells it in bossExchanges exchanges and stands
+        // (issue #368). Since the Warden plays by a lead's duel rules at
+        // the Standard pace (issue #368) and has 1300 HP where it had
+        // 2000, "skilled" kills it in 44 to 49 s where it took 60 to 90,
         // the person in 12 exchanges at each depth, 61 to 68 s, where at
         // 2000 HP it took 18 and fell at depth 8; "masher" and "charge"
         // fall at each
@@ -830,7 +832,8 @@ QtObject {
         ],
         bossDepths: [2, 5, 8],
         bossSkilled: [35, 65],
-        bossSlow: 2
+        bossSlow: 2,
+        bossExchanges: [10, 14]
     })
 
     // A room's lead has a stance (issue #271): it takes no knockback, no
@@ -1128,7 +1131,7 @@ QtObject {
     // for a string's later wind-ups at depth 8. enemy.warden.atk keeps
     // the blows its missed parries let through under the knight's HP, hp
     // asks about a dozen exchanges of the person at each of its first
-    // three appearances (issue #368), and zone.every leaves room between a zone and
+    // three appearances (pacing.bossExchanges, issue #368), and zone.every leaves room between a zone and
     // the Warden's strings
     readonly property var boss: ({
         every: 3,
