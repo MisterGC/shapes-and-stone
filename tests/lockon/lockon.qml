@@ -29,7 +29,8 @@
 //   off at its full walk, as without the cap;
 // - in the watch duel (Balance.lead.watch) a knight locked on nothing
 //   locks on the lead as it steps forward, at duel pace, and F lets go as
-//   ever; one locked on a spawn hole's creature stays on it; one farther
+//   ever; a blow waking a watching lead locks on it too; one locked on a
+//   spawn hole's creature stays on it; one farther
 //   from the lead than the lock holds (Game.lockBreak) does not lock;
 // - at the Swift duel pace, the quickest, a guardian lead turns its shield
 //   at enemy.shieldTurnSpeed / 1.3 degrees a second, below focus.circle:
@@ -428,6 +429,21 @@ Window {
     }
     function checkOtherLock() {
         let p = game.player
+        // A blow wakes a second lead watching the fodder standing: the
+        // knight, locked on nothing, locks on it
+        game.spawnEnemy(p.xWu + 5, p.yWu, 2, "grunt")
+        let woken = game.enemies[game.enemies.length - 1]
+        woken.crushChance = 0
+        stepN(30)
+        let watched = woken.aiState === "watch"
+        woken.takeDamage(p.atk, p.xWu, p.yWu, false)
+        check(watched && woken.aiState !== "watch" && p.lockTarget === woken && fodder.every(alive),
+              "a blow wakes a watching lead, its fodder standing, and the knight locks on it (watched "
+              + watched + ", " + woken.aiState + ")")
+        p.lockTarget = null
+        woken.halt()
+        woken.die("")
+        stepN(2)
         let c = centre(p)
         game.spawnEnemy(c.x, c.y - 4, 1, "grunt", undefined, "1,1")
         let creature = game.enemies[game.enemies.length - 1]
