@@ -145,7 +145,7 @@ not load or runs past 120 s fails the job. They are `wallpush`, `sound`,
 `pause`, `fallen`, `focus`, `gamepad`, `controls`, `controlinput`, `rebind`, `padnotice`, `downed`, `joinleave`, `gold`,
 `dialogue`, `camp`, `sit`, `campsound`, `moths`, `fishing`, `depth` (twice,
 `first` and `second`), `record`, `danger`, `spikes`, `deep`,
-`dungeonmaster`, `strings`, `pace`, `retreat`, `shares`, `riposte`, `boss`, `clock`, `hitstop`, `descent`, `specials`, `combo`, `killchain`, `critters`, `boots`, `ball`, `answer`, `cues`, `lipsync` and
+`dungeonmaster`, `strings`, `pace`, `retreat`, `shares`, `riposte`, `watch`, `boss`, `clock`, `hitstop`, `descent`, `specials`, `combo`, `killchain`, `critters`, `boots`, `ball`, `answer`, `cues`, `lipsync` and
 `fightmusic`; the list is `QUICK` in `tests/run_quick.py`. It
 runs them with `QML_XHR_ALLOW_FILE_READ=1`, as the game reads `sound/*.json`
 through `XMLHttpRequest`. To run them, or some of them, the same way:
@@ -2339,6 +2339,33 @@ normal grunt and the Warden:
 QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/riposte/riposte.qml
 ```
 
+A lead watches until its room's other enemies are down (issue #366,
+`lead.watch`), so the fast fight and the slow duel do not run at once. A
+lead that spots the knight while another enemy of its room still stands -
+one the dungeon or the fight room put there, not a creature out of a
+spawn hole - stands back and watches (`aiState` `watch`): it neither
+comes for the knight nor strikes, a ranged lead holds its fire, it faces
+the knight and backs away at its patrol speed from one within
+`lead.watch.keep` wu. The music counts it as after no knight. When the
+last of them falls it steps forward with its growl and the song moves to
+its duel part. A blow that lands on it - a shot or a metal ball a shield
+sent back among them - wakes it at once, the others still standing;
+nothing else does, no stun, no shove, no knight close by or charging.
+Once woken it watches no more. A lead alone in its room goes for the
+knight at once as before, and the Hollow Warden never watches, not even
+with its adds standing in its phase 2. In a session the host decides,
+and every screen shows the watch and the entrance from the replicated
+`aiState`. The watch bench plays the `watchduel` room - a grunt lead and
+fodder - and checks the watch, a spitter and a slinger lead holding their
+fire, the entrance with its growl and the duel song, a blow and a shot
+sent back waking it and a stun, a shove, a held charge and a missed swing
+not, a lead alone, a spawn hole's creature, the Warden in its phase 2,
+and a host's watching lead on a joiner's screen:
+
+```
+QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/watch/watch.qml
+```
+
 The Hollow Warden keeps its stance as before until its own duel (issue
 #368, `lead.warden`): a blow outside an opening does `lead.warden.chip`
 (10 %) of its damage and wears `lead.warden.wear`, its blocked and
@@ -2369,7 +2396,9 @@ QT_QPA_PLATFORM=offscreen qml -I build/bin/qml tests/shares/shares.qml
 ```
 
 A duel sounds and looks like one (issue #273, the table's `duel` group):
-a lead growls as it spots the knight (`sfx/lead_growl`), and while one
+a lead growls as it spots the knight (`sfx/lead_growl`) - one that
+watched its room's other enemies fight as it steps forward (issue #366)
+-, and while one
 within `music.reach` is after the knight the dungeon song plays its duel
 part, its flow part again once the lead has fallen. Every parry or perfect
 block in the duel and every opening of a lead within reach plays the
@@ -2645,7 +2674,7 @@ Clayground's live loader, which the build makes when asked:
 ```
 cmake -S . -B build -DCLAYGROUND_WITH_TOOLS=ON
 cmake --build build --target clayliveloader
-python3 tests/fightbench/run_fightbench.py [--seed 424242] [--answer mix|block|parry|perfect|heavy|whirlwind|stun|bolt|charge|masher|skilled|person] [--special whirlwind|stun|bolt] [--room mixed|flow|duel|guardianduel|spitterduel|ballduel|boss] [--depth 0 | --danger 0.0] [--json out.json]
+python3 tests/fightbench/run_fightbench.py [--seed 424242] [--answer mix|block|parry|perfect|heavy|whirlwind|stun|bolt|charge|masher|skilled|person|shield] [--special whirlwind|stun|bolt] [--room mixed|flow|duel|guardianduel|spitterduel|ballduel|watchduel|boss] [--depth 0 | --danger 0.0] [--json out.json]
 ```
 
 `--answer` is how the scripted knight meets a grunt's or a guardian's
@@ -2686,7 +2715,9 @@ wins. `--room flow` fills the fight room with fodder only, `--room duel`
 with a room's lead alone, a tough grunt, `--room guardianduel` with a
 guardian lead alone (issue #288, `Balance.pacing`), `--room spitterduel`
 with a spitter lead alone, the third kind of lead (issue #315), `--room
-ballduel` with a slinger lead alone, the fourth (issue #322), and in each the
+ballduel` with a slinger lead alone, the fourth (issue #322), `--room
+watchduel` with a grunt lead and fodder in front of it, which it watches
+fight first (issue #366), and in each the
 knight has the sword level it usually has at that depth (`--sword` sets
 another). `--boots N`, in a single fight and with `--pacing`, gives the
 knight the swift boots of level N (`Balance.shop.bootsSpeed`, issue #325);
@@ -2697,13 +2728,19 @@ and strikes in openings, and `person` plays like a person (below). Both
 meet a metal ball as a shot, facing it so the perfect block aims it at
 the lead, as near the lead's way as the shield's arc still meets the
 ball; each fight reports the balls slung, their wall bounces, the ones the
-shield bounced and aimed and the ones that hit.
+shield bounced and aimed and the ones that hit. A fifth, `shield`, is the
+shield-and-riposte pilot (issue #366): it holds the shield through a
+lead's string, raised as an enemy near it winds up, ripostes every blow
+the shield stopped, steps out of a crushing blow's reach instead of
+blocking it - a crushing blow breaks a held shield -, and never times a
+perfect block or a parry; it leaves a watching lead alone and fights the
+fodder first.
 `--pacing` plays the
 rooms at depths 0, 2 and 4 (`Balance.pacing.depths`) with all four
 pilots, four loaders at a time:
 
 ```
-python3 tests/fightbench/run_fightbench.py --pacing [--check] [--rooms flow duel guardianduel spitterduel ballduel boss] [--depths 0 2 4] [--answers charge masher skilled person] [--specials whirlwind stun bolt] [--boots N] [--jobs 4] [--json pacing.json]
+python3 tests/fightbench/run_fightbench.py --pacing [--check] [--rooms flow duel guardianduel spitterduel ballduel watchduel boss] [--depths 0 2 4] [--answers charge masher skilled person] [--specials whirlwind stun bolt] [--boots N] [--jobs 4] [--json pacing.json]
 ```
 
 It prints each fight: per enemy its hits to kill and its time to kill,
@@ -2813,8 +2850,15 @@ more, every bounce at the room's walls, and at each depth a ball the
 skilled pilot's shield bounced hits the lead and opens it; and one ball
 slung by hand across the room (`Sandbox.tryBall`) bounces off its walls
 `ball.bounces` times, each where the mirror path off the walls puts it,
-and falls at the next wall. The six rooms are the dojo's
-scenarios `flow`, `duel`, `guardianduel`, `spitterduel`, `ballduel` and `boss` too: a reload lands in them, and an
+and falls at the next wall. The watch duel plays the `shield` pilot at
+each depth and no other, banded by no table; `--check` tests it instead
+(issue #366): the lead watches from the start, steps forward within a
+think of its last fodder's fall and not before, no blow on it before,
+growls once as it does, the song's state is its duel part from then to
+its fall, and it falls while the knight stands, the pilot with held
+blocks and ripostes alone - no perfect block, no parry. The seven rooms
+are the dojo's scenarios `flow`, `duel`, `guardianduel`, `spitterduel`,
+`ballduel`, `watchduel` and `boss` too: a reload lands in them, and an
 edit of `Balance.pacing` changes who stands there.
 
 **The person pilot** (issue #315). The other pilots play frame-perfectly or mash, so a fight can pass the
@@ -2936,6 +2980,11 @@ growls as it spots the knight and the music moves to its duel part (`eval
 logSounds = true` and `eval soundLog` show the growl and the stings), F
 locks on it and closes the view in, and an opening plays the slow motion;
 an edit of the table's `duel` group changes them after a reload. The
+watch (issue #366) is tried in the `fight` scenario, whose guardian lead
+watches its grunts and its spitter fight, and in `watchduel`: the lead
+stands back until its fodder is down, then growls and comes on with the
+duel song; a blow on it while it watches wakes it at once; an edit of
+`lead.watch` changes how far it keeps after a reload. The
 dojo starts muted: M lets them be heard. The reload bench does all four
 through the inspector: it
 changes `knight.chargeTime` in the loaded copy of the table, reloads and
