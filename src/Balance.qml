@@ -1059,7 +1059,10 @@ QtObject {
     // lock, on any enemy, the knight circles its target at most circle
     // degrees a second: the share of its walk across the line to the
     // target is cut to that, centre to centre, the share along it stays,
-    // so close in it moves slower sideways and far out nothing changes
+    // so close in it moves slower sideways and far out nothing changes. A
+    // watching lead that steps forward (lead.watch) locks every knight
+    // within the lock's hold (Game.lockBreak) that is locked on nothing,
+    // on its own screen; the lock's key lets go of it as of any lock
     readonly property var focus: ({
         walk: 4.0,
         circle: 90

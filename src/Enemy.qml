@@ -1105,6 +1105,11 @@ PhysicsItem {
                 && aiState !== "idle" && aiState !== "watch"
                 && gameWorld && gameWorld.playLeadGrowl)
             gameWorld.playLeadGrowl(xWu, yWu)
+        // A lead that watched steps forward: the knight of every screen
+        // locked on nothing locks on it (Balance.focus, issue #367)
+        if (lead && _wasState === "watch" && aiState !== "patrol" && aiState !== "idle"
+                && aiState !== "watch" && !destroyed && gameWorld && gameWorld.leadSteppedForward)
+            gameWorld.leadSteppedForward(enemy)
         _wasState = aiState
         // A wind-up starts the parry ring: its length where the AI runs, a
         // count of steps where it is shown
