@@ -59,6 +59,39 @@ PhysicsItem {
         interpolator.angleKeys: ["facingAngle"]
     }
 
+    // What it is and how it stands, as a session has it: the properties
+    // Game spawns it with (spawnKeys) and those the host sends every
+    // screen (the replica's), with its name and its room. A reload in the
+    // dojo keeps it (issue #385): Game makes it again from the description
+    // less what belongs to an attack under way (attackKeys) - an enemy in
+    // the middle of one goes for the knight anew, and a lead's opening or
+    // string ends - and the world puts back its place and speed
+    readonly property var spawnKeys: ["xWu", "yWu", "widthWu", "heightWu", "hp", "maxHp", "atk", "def",
+                                      "tier", "enemyType", "fromHole", "tempo", "cracks"]
+    readonly property var attackKeys: ["aiState", "parryWindow", "windUpLength", "opening", "stringName",
+                                       "feintHold"]
+    readonly property var restStates: ["patrol", "chase", "watch", "circle", "kite", "idle"]
+    function describe() {
+        let props = { objectName: objectName }
+        for (let k of spawnKeys.concat(replica.properties))
+            if (attackKeys.indexOf(k) < 0) props[k] = enemy[k]
+        return { props: props, aiState: aiState, roomIndex: roomIndex, awake: _awake, waved: _waved,
+                 spawnXWu: _spawnXWu, spawnYWu: _spawnYWu }
+    }
+    // Made again from d.props (describe()): what it was doing, its room
+    // and where it patrols from. A state of an attack under way is the
+    // chase; no growl, no step forward, as it stood so before the reload
+    function restore(d) {
+        roomIndex = d.roomIndex
+        _awake = d.awake === true
+        _waved = d.waved === true
+        _spawnXWu = d.spawnXWu
+        _spawnYWu = d.spawnYWu
+        let s = restStates.indexOf(d.aiState) >= 0 ? d.aiState : "chase"
+        _wasState = s
+        aiState = s
+    }
+
     widthWu: 0.8
     heightWu: 0.8
     // A knight's target lock is on it: four arcs round it, each with an arrowhead pointing in, closing

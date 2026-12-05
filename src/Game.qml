@@ -10156,6 +10156,7 @@ ClayWorld2d {
     // for a dungeon high in depth 4's range. A whole number is the bottom.
     // seed (scenarioSeed when left out) is the run's seed it is built on
     function applyScenario(name, atDanger, seed) {
+        _scenario = name
         let dg = Math.max(0, Number(atDanger) || 0)
         let d = Math.floor(dg)
         // The Warden's room is in a boss dungeon: the first at or past d
@@ -10177,10 +10178,7 @@ ClayWorld2d {
         recordPassed = true
         levelIndex = levelIndexOf(d, type)
         levelType = type
-        // Its music and ambience, as a game started from the title plays
-        // them: a level type the game was in already starts none
-        if (type === "village") { villageAmbience.start(); villageMusic.start() }
-        else { dungeonAmbience.start(); dungeonMusic.start() }
+        _startLevelSound()
         _startRunRecord()
         if (name === "fight")
             enterFightRoom()
@@ -10207,6 +10205,157 @@ ClayWorld2d {
         screen = "game"
         minimap.requestPaint()
         world.forceActiveFocus()
+    }
+    // The level type's music and ambience, as a game started from the
+    // title plays them: a level type the game was in already starts none
+    function _startLevelSound() {
+        if (levelType === "village") { villageAmbience.start(); villageMusic.start() }
+        else { dungeonAmbience.start(); dungeonMusic.start() }
+    }
+
+    // --- A reload in the dojo keeps the fight (issue #385) ---
+    // The dojo reloads the game on every save of its code. The game keeps
+    // its part of the scene's state (Clayground's SceneState, "game"): the
+    // run as the session describes it (runNow), which room of the level
+    // it is in, the knight - what it carries, its place and its record of
+    // the level -, every enemy still standing as it describes itself
+    // (Enemy.describe), the Warden's fight and the positions of the
+    // level's random numbers. After the reload it builds that level and
+    // that room again and makes the knight and the enemies again under
+    // their names; the world's part (ClayWorld2d) then puts each of them
+    // where it stood, at the speed it had. A reload asked for with fresh
+    // starts the scenario from its beginning; one into another scenario
+    // lands in that one. Nothing is kept in a session, which ends with
+    // the scene, outside a run, nor with the knight down
+    // The scenario applied last in this scene, "" for none
+    property string _scenario: ""
+    // Whether the game's part came back in this scene's restore
+    property bool _restored: false
+    readonly property var _recordKeys: ["damageDealt", "damageTaken", "parries", "blocks", "perfectBlocks",
+        "ripostes", "crushed", "whirlwinds", "whirlHits", "stuns", "stunFrozen", "stunInterrupted", "bolts",
+        "boltHits", "strongSpecials", "shotsBack", "shotBackHits", "ballsBack", "ballsAimed", "ballBackHits",
+        "kills", "chains", "longestChain", "chainBlows", "chainExtra", "chainPeak", "deaths", "lifts",
+        "lifted", "seconds", "clearSeconds"]
+    SceneState {
+        name: "game"
+        save: () => world._keepState()
+        load: (s) => world._putState(s)
+    }
+    function _keepState() {
+        if (screen !== "game" || !player || fallen || session.connected) return null
+        let record = {}
+        for (let k of _recordKeys) record[k] = fightRecord[k]
+        return {
+            scenario: _scenario,
+            run: runNow(),
+            room: { fight: fightRoomActive ? (_fightLineup || fightRoomRoster) : null,
+                    deep: deepRoomActive, showcase: featureShowcase },
+            knight: { carries: knightCarries(), xWu: player.xWu, yWu: player.yWu,
+                      facingAngle: player.facingAngle, record: record },
+            runRecord: { kills: runKills, seconds: runSeconds, secrets: runSecrets,
+                         startRecord: runStartRecord, passed: recordPassed },
+            physicsSeconds: physicsSeconds,
+            enemies: enemies.filter(e => e && e.destroyed === false).map(e => e.describe()),
+            enemySerial: _enemySerial,
+            rng: { level: rng ? rng.position() : null, attack: _attackRng ? _attackRng.position() : null },
+            boss: bossFight.keep()
+        }
+    }
+    function _putState(s) {
+        _restored = false
+        if (!s || !s.run || session.connected) return
+        if (_scenario !== "" && s.scenario !== _scenario) {
+            console.log("[Game] Reloaded into the scenario", _scenario, "- the run in", s.scenario || "none", "is not kept")
+            return
+        }
+        clearDungeon()
+        _takeRun(s.run)
+        _scenario = s.scenario
+        menuOpen = false
+        knightPanelOpen = false
+        fallen = false
+        partyFallen = false
+        resetting = false
+        fightRoomActive = false
+        featureShowcase = s.room.showcase === true
+        recordPassed = true
+        if (s.room.fight) enterFightRoom(s.room.fight)
+        else if (s.room.deep) enterDeepRoom()
+        else if (levelType === "village") generateVillage()
+        else generateDungeon()
+        // A dungeon built sets where the next one stands; the run says it
+        _setDanger(s.run.pos, s.run.next)
+        // The enemies the level was built with make way for those that stood
+        for (let e of enemies.slice()) {
+            if (!e || e.destroyed) continue
+            e.objectName = ""
+            e.destroyed = true
+            try { e.destroy() } catch(err) {}
+        }
+        enemies = []
+        _enemyById = ({})
+        bossFight.restore(s.boss)
+        let k = s.knight
+        _giveKnight(k.carries)
+        if (player) {
+            player.xWu = k.xWu
+            player.yWu = k.yWu
+            player.facingAngle = k.facingAngle
+        }
+        for (let key of _recordKeys) if (k.record[key] !== undefined) fightRecord[key] = k.record[key]
+        runKills = s.runRecord.kills
+        runSeconds = s.runRecord.seconds
+        runSecrets = s.runRecord.secrets
+        runStartRecord = s.runRecord.startRecord
+        recordPassed = s.runRecord.passed
+        physicsSeconds = s.physicsSeconds
+        _enemySerial = Math.max(_enemySerial, s.enemySerial)
+        for (let d of s.enemies) {
+            let e = _makeEnemy(d.props)
+            if (e) e.restore(d)
+        }
+        if (s.rng.level !== null) rng = createRng(s.rng.level)
+        _attackRng = s.rng.attack !== null ? createRng(s.rng.attack) : null
+        // A level built again has no descent intro
+        introLevel = -1
+        _startLevelSound()
+        screen = "game"
+        revealAroundPlayer()
+        snapCamera()
+        minimap.requestPaint()
+        world.forceActiveFocus()
+        _restored = true
+        console.log("[Game] Back where the reload found the run: level", levelIndex,
+                    fightRoomActive ? "fight room" : levelType, "knight HP", player ? player.hp : -1,
+                    "enemies", enemies.length)
+    }
+    // The scene's state for the dojo's reload: every part's, the world's
+    // with only the entities the game makes again - the knight and the
+    // enemies -, so no other entity takes a place kept for one of them
+    // (a game-side workaround: Clayground's world keeps an entity by its
+    // objectName, which the game's critters, shots and travellers share)
+    function viewState() {
+        let s = Clayground.captureState()
+        let w = s[stateName]
+        if (w && w.entities) {
+            let names = enemies.filter(e => e && e.destroyed === false).map(e => e.objectName)
+            if (player) names.push(player.objectName)
+            let kept = {}
+            for (let n of names) if (w.entities[n] !== undefined) kept[n] = w.entities[n]
+            w.entities = kept
+        }
+        return s
+    }
+    // The game's part first, which makes the knight and the enemies again,
+    // then the others, the world's among them; the world's only when the
+    // game's came back
+    function applyViewState(s) {
+        if (!s || typeof s !== "object") return
+        let rest = Object.assign({}, s)
+        delete rest.game
+        Clayground.applyState({ game: s.game })
+        if (!_restored) delete rest[stateName]
+        Clayground.applyState(rest)
     }
 
     // The level's attack rolls - whether a tough enemy winds up a crushing
