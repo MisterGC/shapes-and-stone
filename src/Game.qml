@@ -10348,14 +10348,19 @@ ClayWorld2d {
     }
     // The game's part first, which makes the knight and the enemies again,
     // then the others, the world's among them; the world's only when the
-    // game's came back
+    // game's came back. A part that failed fails the call, so the dojo
+    // reports the restore as failed
     function applyViewState(s) {
         if (!s || typeof s !== "object") return
         let rest = Object.assign({}, s)
         delete rest.game
-        Clayground.applyState({ game: s.game })
+        let gameOk = Clayground.applyState({ game: s.game })
         if (!_restored) delete rest[stateName]
-        Clayground.applyState(rest)
+        let restOk = Clayground.applyState(rest)
+        if (!gameOk || !restOk)
+            throw new Error("the reload's state did not all come back:"
+                            + (gameOk ? "" : " the game's part failed")
+                            + (restOk ? "" : " another part failed"))
     }
 
     // The level's attack rolls - whether a tough enemy winds up a crushing
