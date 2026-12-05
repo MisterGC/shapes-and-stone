@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
 ## [0.7.0] - 2026-11-28
 
 Fights against a room's lead and against the Hollow Warden become slow duels you can read and learn. A lead moves and strikes at a slower duel pace, ends each string with a retreat that is your turn, takes damage from every good answer, and a swing right after your held shield stopped its blow is a riposte. A lead waits until the other enemies of its room are down, locking on it slows your knight to the duel's pace, and the Esc menu sets how slow duels are. Weak and normal enemies fight as before. Built on Clayground v2026.13.
