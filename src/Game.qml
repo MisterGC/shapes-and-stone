@@ -10231,11 +10231,13 @@ ClayWorld2d {
     property string _scenario: ""
     // Whether the game's part came back in this scene's restore
     property bool _restored: false
-    readonly property var _recordKeys: ["damageDealt", "damageTaken", "parries", "blocks", "perfectBlocks",
-        "ripostes", "crushed", "whirlwinds", "whirlHits", "stuns", "stunFrozen", "stunInterrupted", "bolts",
-        "boltHits", "strongSpecials", "shotsBack", "shotBackHits", "ballsBack", "ballsAimed", "ballBackHits",
-        "kills", "chains", "longestChain", "chainBlows", "chainExtra", "chainPeak", "deaths", "lifts",
-        "lifted", "seconds", "clearSeconds"]
+    // The counters of the fight record, read off fightRecord itself: a
+    // counter added to it comes back after a reload with no list to keep
+    function _recordKeys() {
+        let out = []
+        for (let k in fightRecord) if (typeof fightRecord[k] === "number") out.push(k)
+        return out
+    }
     SceneState {
         name: "game"
         save: () => world._keepState()
@@ -10244,7 +10246,7 @@ ClayWorld2d {
     function _keepState() {
         if (screen !== "game" || !player || fallen || session.connected) return null
         let record = {}
-        for (let k of _recordKeys) record[k] = fightRecord[k]
+        for (let k of _recordKeys()) record[k] = fightRecord[k]
         return {
             scenario: _scenario,
             run: runNow(),
@@ -10302,7 +10304,7 @@ ClayWorld2d {
             player.yWu = k.yWu
             player.facingAngle = k.facingAngle
         }
-        for (let key of _recordKeys) if (k.record[key] !== undefined) fightRecord[key] = k.record[key]
+        for (let key of _recordKeys()) if (k.record[key] !== undefined) fightRecord[key] = k.record[key]
         runKills = s.runRecord.kills
         runSeconds = s.runRecord.seconds
         runSecrets = s.runRecord.secrets
