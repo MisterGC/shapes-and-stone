@@ -8,6 +8,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [0.8.0] - 2026-12-05
 
+### Added
+
+- **A fight survives a reload in the dojo:** when you save a change to the game's code while testing a fight, the dojo reloads and you are still in that fight - the same dungeon and room, your knight where it stood with its HP, mana, gold, potions and upgrades, and every enemy still standing where it stood, moving as it moved, with its HP. The Warden's fight comes back at its stage, with its phase, adds and zones. So you can change, say, how long an enemy's hit flash lasts, save, and see the next blow of the same fight show it. The run's random numbers go on from where they were, so the dungeon after it is the same with or without the reload. An attack under way starts over, and things broken or opened in the level stand whole again. A reload asked for with `fresh` still starts the scenario from its beginning. Needs Clayground at 79ce62b or later. ([#385](https://github.com/MisterGC/shapes-and-stone/issues/385))
+
 ### Changed
 
 - **The game is built on Clayground v2026.14:** the native builds and the browser game both use it, where they used v2026.13. Nothing you play changes: every fight of the fight bench's pacing run stays inside its bands, and the fast fights of the flow room play out exactly as before. Why: the next Clayground work the game needs comes after v2026.14, so the move comes first, on its own, and anything it breaks shows apart from new features. A checkout now also builds on a Mac with Homebrew's OpenSSL 4, which stopped the full build before. ([#384](https://github.com/MisterGC/shapes-and-stone/issues/384))
