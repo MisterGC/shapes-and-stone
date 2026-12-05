@@ -3133,7 +3133,8 @@ entity is - and Clayground's 2D world then puts each of them back where
 it stood, at its speed. The world keeps an entity by its name, which the
 game's critters, shots and travellers share, so the game hands the world
 only the knight and the enemies (`Game.viewState`, a game-side
-workaround until the world can be told which entities to keep). It
+workaround that waits on clayground#657, a world told which entities it
+keeps). It
 needs Clayground at `79ce62b` (clayground#648) or later, the
 submodule's commit.
 
