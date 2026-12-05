@@ -1272,12 +1272,7 @@ ClayWorld2d {
         // The host's run, from its start or, on a node that joins late,
         // at the level the host plays
         onStarted: (seed, level, position, next, knights, dm) => {
-            masterSeed = seed
-            world.levelIndex = level
-            world.levelType = levelTypeOf(level)
-            master = world.levelType === "dungeon" ? dm || null : null
-            _setDanger(position, next)
-            _setKnights(knights)
+            world._takeRun(session.runOf(seed, level, position, next, knights, dm))
             screen = "game"
         }
         onLevelChanged: (newIndex, position, next, knights, dm) =>
@@ -1600,6 +1595,22 @@ ClayWorld2d {
     property int levelIndex: 0
     property string levelType: "dungeon"  // "dungeon" or "village"
     property var rng: null
+    // The run played now as the session's host describes it (Session
+    // .runOf): its seed, the level, the danger's positions, the knights
+    // the level was built for and the dungeon master's overrides
+    function runNow() {
+        return session.runOf(masterSeed, levelIndex, dangerPosition, nextPosition, partyKnights, master)
+    }
+    // The run run describes is the one played: a joiner takes the host's
+    // so, and a reload in the dojo the one it kept (issue #385)
+    function _takeRun(run) {
+        masterSeed = run.seed
+        levelIndex = run.level
+        levelType = levelTypeOf(run.level)
+        master = levelType === "dungeon" ? run.dm || null : null
+        _setDanger(run.pos, run.next)
+        _setKnights(run.knights)
+    }
     // How deep the run got: the dungeons behind the knight, 0 for the first
     readonly property int depth: depthOf(levelIndex)
     // Two levels make one depth: the dungeon at depth d is level 2d, the
@@ -4172,15 +4183,36 @@ ClayWorld2d {
     // overrides, the dungeon master's
     // True while _enterLevel builds the next level
     property bool _building: false
+    // What the knight carries from one level to the next: its HP, mana,
+    // gold, pouch, potions, draughts, creel, momentum, the smith's levels
+    // and its special; a fresh knight's without one. A reload in the dojo
+    // keeps it too (issue #385)
+    function knightCarries() {
+        return player ? { hp: player.hp, mana: player.mana, gold: player.gold, pouch: player.pouch,
+                          potions: player.potions, draughts: player.draughts, creel: player.creel,
+                          momentum: player.momentum, levels: smithLevels(player), special: player.special }
+                      : { hp: Balance.knight.hp, mana: Balance.knight.mana, gold: 0, pouch: [],
+                          potions: 0, draughts: 0, creel: [], momentum: 0, levels: smithLevels(null),
+                          special: Balance.specials.order[0] }
+    }
+    // The knight carries what carried says, as knightCarries() has it
+    function _giveKnight(carried) {
+        if (!player) return
+        for (let line of smithLines) player[line + "Level"] = carried.levels[line]
+        player.hp = carried.hp
+        player.mana = carried.mana
+        player.gold = carried.gold
+        player.pouch = carried.pouch
+        player.potions = carried.potions
+        player.draughts = carried.draughts
+        player.creel = carried.creel
+        player.momentum = carried.momentum
+        player.special = carried.special
+    }
     function _enterLevel(newIndex, d) {
         _building = true
         d = d || _dangerFor(newIndex)
-        let carried = player ? { hp: player.hp, mana: player.mana, gold: player.gold, pouch: player.pouch,
-                                 potions: player.potions, draughts: player.draughts, creel: player.creel,
-                                 momentum: player.momentum, levels: smithLevels(player), special: player.special }
-                             : { hp: Balance.knight.hp, mana: Balance.knight.mana, gold: 0, pouch: [],
-                                 potions: 0, draughts: 0, creel: [], momentum: 0, levels: smithLevels(null),
-                                 special: Balance.specials.order[0] }
+        let carried = knightCarries()
         console.log("[Game] Level", newIndex, "carrying HP:", carried.hp, "mana:", carried.mana,
                     "gold:", carried.gold, "gems:", carried.pouch.length, "potions:", carried.potions, "draughts:", carried.draughts,
                     "smith:", JSON.stringify(carried.levels))
@@ -4194,18 +4226,7 @@ ClayWorld2d {
             generateVillage()
         else
             generateDungeon()
-        if (player) {
-            for (let line of smithLines) player[line + "Level"] = carried.levels[line]
-            player.hp = carried.hp
-            player.mana = carried.mana
-            player.gold = carried.gold
-            player.pouch = carried.pouch
-            player.potions = carried.potions
-            player.draughts = carried.draughts
-            player.creel = carried.creel
-            player.momentum = carried.momentum
-            player.special = carried.special
-        }
+        _giveKnight(carried)
         // A knight still down when the party reaches the camp rises there
         if (session.connected && levelType === "village") _rise("camp")
         _building = false
@@ -7075,6 +7096,9 @@ ClayWorld2d {
         return n
     }
 
+    // The enemies made in this scene so far: each is named after its
+    // count, "enemy-<n>", unless props names it
+    property int _enemySerial: 0
     // An enemy item from what it is (props: where it stands, its stats,
     // tier and type); objectId is its replicated object in a session
     function _makeEnemy(props, objectId) {
@@ -7082,6 +7106,7 @@ ClayWorld2d {
         if (objectId !== "" && _enemyById[objectId]) return _enemyById[objectId]
         let remote = objectId !== "" && !session.isHost
         let enemy = enemyComponent.createObject(world.room, Object.assign({}, props, {
+            objectName: props.objectName || "enemy-" + (++_enemySerial),
             roomIndex: _spawnRoom(props),
             objectId: objectId,
             network: objectId !== "" ? session.network : null,
@@ -7598,6 +7623,10 @@ ClayWorld2d {
                 if (session.isHost) session.despawnEnemy(e.objectId)
                 continue
             }
+            // Its name goes at once, its item at the end of the turn: a
+            // reload's state put back in this turn is for the enemy that
+            // takes the name next (issue #385)
+            e.objectName = ""
             try { e.destroy() } catch(err) {}
         }
         enemies = enemies.filter(e => e && !e.destroyed && e.remote && session.connected)
@@ -7638,8 +7667,9 @@ ClayWorld2d {
         deepTravellerSounds = []
         deepRoomActive = false
 
-        // Destroy player
+        // Destroy player, its name at once as an enemy's
         if (player) {
+            player.objectName = ""
             try { player.destroy() } catch(err) {}
             player = null
         }
@@ -10126,6 +10156,7 @@ ClayWorld2d {
     // for a dungeon high in depth 4's range. A whole number is the bottom.
     // seed (scenarioSeed when left out) is the run's seed it is built on
     function applyScenario(name, atDanger, seed) {
+        _scenario = name
         let dg = Math.max(0, Number(atDanger) || 0)
         let d = Math.floor(dg)
         // The Warden's room is in a boss dungeon: the first at or past d
@@ -10147,10 +10178,7 @@ ClayWorld2d {
         recordPassed = true
         levelIndex = levelIndexOf(d, type)
         levelType = type
-        // Its music and ambience, as a game started from the title plays
-        // them: a level type the game was in already starts none
-        if (type === "village") { villageAmbience.start(); villageMusic.start() }
-        else { dungeonAmbience.start(); dungeonMusic.start() }
+        _startLevelSound()
         _startRunRecord()
         if (name === "fight")
             enterFightRoom()
@@ -10178,6 +10206,166 @@ ClayWorld2d {
         minimap.requestPaint()
         world.forceActiveFocus()
     }
+    // The level type's music and ambience, as a game started from the
+    // title plays them: a level type the game was in already starts none
+    function _startLevelSound() {
+        if (levelType === "village") { villageAmbience.start(); villageMusic.start() }
+        else { dungeonAmbience.start(); dungeonMusic.start() }
+    }
+
+    // --- A reload in the dojo keeps the fight (issue #385) ---
+    // The dojo reloads the game on every save of its code. The game keeps
+    // its part of the scene's state (Clayground's SceneState, "game"): the
+    // run as the session describes it (runNow), which room of the level
+    // it is in, the knight - what it carries, its place and its record of
+    // the level -, every enemy still standing as it describes itself
+    // (Enemy.describe), the Warden's fight and the positions of the
+    // level's random numbers. After the reload it builds that level and
+    // that room again and makes the knight and the enemies again under
+    // their names; the world's part (ClayWorld2d) then puts each of them
+    // where it stood, at the speed it had. A reload asked for with fresh
+    // starts the scenario from its beginning; one into another scenario
+    // lands in that one. Nothing is kept in a session, which ends with
+    // the scene, outside a run, nor with the knight down
+    // The scenario applied last in this scene, "" for none
+    property string _scenario: ""
+    // Whether the game's part came back in this scene's restore
+    property bool _restored: false
+    // The counters of the fight record, read off fightRecord itself: a
+    // counter added to it comes back after a reload with no list to keep
+    function _recordKeys() {
+        let out = []
+        for (let k in fightRecord) if (typeof fightRecord[k] === "number") out.push(k)
+        return out
+    }
+    SceneState {
+        name: "game"
+        save: () => world._keepState()
+        load: (s) => world._putState(s)
+    }
+    function _keepState() {
+        if (screen !== "game" || !player || fallen || session.connected) return null
+        let record = {}
+        for (let k of _recordKeys()) record[k] = fightRecord[k]
+        return {
+            scenario: _scenario,
+            run: runNow(),
+            room: { fight: fightRoomActive ? (_fightLineup || fightRoomRoster) : null,
+                    deep: deepRoomActive, showcase: featureShowcase },
+            knight: { carries: knightCarries(), xWu: player.xWu, yWu: player.yWu,
+                      facingAngle: player.facingAngle, record: record },
+            runRecord: { kills: runKills, seconds: runSeconds, secrets: runSecrets,
+                         startRecord: runStartRecord, passed: recordPassed },
+            physicsSeconds: physicsSeconds,
+            enemies: enemies.filter(e => e && e.destroyed === false).map(e => e.describe()),
+            enemySerial: _enemySerial,
+            rng: { level: rng ? rng.position() : null, attack: _attackRng ? _attackRng.position() : null },
+            boss: bossFight.keep()
+        }
+    }
+    function _putState(s) {
+        _restored = false
+        if (!s || !s.run || session.connected) return
+        if (_scenario !== "" && s.scenario !== _scenario) {
+            console.log("[Game] Reloaded into the scenario", _scenario, "- the run in", s.scenario || "none", "is not kept")
+            return
+        }
+        clearDungeon()
+        _takeRun(s.run)
+        _scenario = s.scenario
+        menuOpen = false
+        knightPanelOpen = false
+        fallen = false
+        partyFallen = false
+        resetting = false
+        fightRoomActive = false
+        featureShowcase = s.room.showcase === true
+        recordPassed = true
+        if (s.room.fight) enterFightRoom(s.room.fight)
+        else if (s.room.deep) enterDeepRoom()
+        else if (levelType === "village") generateVillage()
+        else generateDungeon()
+        // A dungeon built sets where the next one stands; the run says it
+        _setDanger(s.run.pos, s.run.next)
+        // The enemies the level was built with make way for those that stood
+        for (let e of enemies.slice()) {
+            if (!e || e.destroyed) continue
+            e.objectName = ""
+            e.destroyed = true
+            try { e.destroy() } catch(err) {}
+        }
+        enemies = []
+        _enemyById = ({})
+        bossFight.restore(s.boss)
+        let k = s.knight
+        _giveKnight(k.carries)
+        if (player) {
+            player.xWu = k.xWu
+            player.yWu = k.yWu
+            player.facingAngle = k.facingAngle
+        }
+        for (let key of _recordKeys()) if (k.record[key] !== undefined) fightRecord[key] = k.record[key]
+        runKills = s.runRecord.kills
+        runSeconds = s.runRecord.seconds
+        runSecrets = s.runRecord.secrets
+        runStartRecord = s.runRecord.startRecord
+        recordPassed = s.runRecord.passed
+        physicsSeconds = s.physicsSeconds
+        _enemySerial = Math.max(_enemySerial, s.enemySerial)
+        for (let d of s.enemies) {
+            let e = _makeEnemy(d.props)
+            if (e) e.restore(d)
+        }
+        if (s.rng.level !== null) rng = createRng(s.rng.level)
+        _attackRng = s.rng.attack !== null ? createRng(s.rng.attack) : null
+        // A level built again has no descent intro
+        introLevel = -1
+        _startLevelSound()
+        screen = "game"
+        revealAroundPlayer()
+        snapCamera()
+        minimap.requestPaint()
+        world.forceActiveFocus()
+        _restored = true
+        console.log("[Game] Back where the reload found the run: level", levelIndex,
+                    fightRoomActive ? "fight room" : levelType, "knight HP", player ? player.hp : -1,
+                    "enemies", enemies.length)
+    }
+    // The scene's state for the dojo's reload: every part's, the world's
+    // with only the entities the game makes again - the knight and the
+    // enemies -, so no other entity takes a place kept for one of them.
+    // A game-side workaround: Clayground's world keeps an entity by its
+    // objectName, which the game's critters, shots and travellers share;
+    // it waits on MisterGC/clayground#657, a world told which entities it
+    // keeps, and goes once that is in
+    function viewState() {
+        let s = Clayground.captureState()
+        let w = s[stateName]
+        if (w && w.entities) {
+            let names = enemies.filter(e => e && e.destroyed === false).map(e => e.objectName)
+            if (player) names.push(player.objectName)
+            let kept = {}
+            for (let n of names) if (w.entities[n] !== undefined) kept[n] = w.entities[n]
+            w.entities = kept
+        }
+        return s
+    }
+    // The game's part first, which makes the knight and the enemies again,
+    // then the others, the world's among them; the world's only when the
+    // game's came back. A part that failed fails the call, so the dojo
+    // reports the restore as failed
+    function applyViewState(s) {
+        if (!s || typeof s !== "object") return
+        let rest = Object.assign({}, s)
+        delete rest.game
+        let gameOk = Clayground.applyState({ game: s.game })
+        if (!_restored) delete rest[stateName]
+        let restOk = Clayground.applyState(rest)
+        if (!gameOk || !restOk)
+            throw new Error("the reload's state did not all come back:"
+                            + (gameOk ? "" : " the game's part failed")
+                            + (restOk ? "" : " another part failed"))
+    }
 
     // The level's attack rolls - whether a tough enemy winds up a crushing
     // blow - from the run's seed and the level, so a seed plays the same
@@ -10189,14 +10377,19 @@ ClayWorld2d {
     }
 
     // --- Seeded PRNG (mulberry32) ---
+    // Its position can be read, rand.position(), and createRng(position)
+    // goes on from there with the same numbers: a reload in the dojo keeps
+    // the run's numbers going (issue #385)
     function createRng(seed) {
         let s = seed | 0
-        return function() {
+        let rand = function() {
             s = (s + 0x6D2B79F5) | 0
             var t = Math.imul(s ^ (s >>> 15), 1 | s)
             t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296
         }
+        rand.position = () => s
+        return rand
     }
 
     function deriveSeed(master, index) {

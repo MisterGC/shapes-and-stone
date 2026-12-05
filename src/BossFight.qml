@@ -324,6 +324,39 @@ Item {
         console.log("[BossFight] A zone under the knight:", result)
     }
 
+    // ---- across a reload in the dojo (issue #385) ----
+    // The fight as the session's "boss" has it, its stage and zones, with
+    // its clocks and what it counted; null where there is no boss
+    function keep() {
+        if (stage === "") return null
+        return { stage: stage, zones: zones, clock: _clock, nextZone: _nextZone, zoneCount: _zoneCount,
+                 fightSeconds: fightSeconds, wonSeconds: wonSeconds, addsCalled: addsCalled,
+                 zonesOpened: zonesOpened, zoneHits: zoneHits, said: said }
+    }
+    // The fight keep() kept, in the room Game built again: its gates as
+    // its stage has them, without the stage's line, banner or heal, and a
+    // zone that hurt already hurts no more
+    function restore(v) {
+        if (!v || stage === "") return
+        stage = v.stage
+        let ways = stage === "fight", exitShut = stage !== "beaten"
+        for (let g of gates) g.shut = g.exit ? exitShut : ways
+        _clock = v.clock
+        _nextZone = v.nextZone
+        _zoneCount = v.zoneCount
+        fightSeconds = v.fightSeconds
+        wonSeconds = v.wonSeconds
+        addsCalled = v.addsCalled
+        zonesOpened = v.zonesOpened
+        zoneHits = v.zoneHits
+        said = v.said || []
+        zones = v.zones || []
+        let judged = {}
+        for (let q of zones) if (q.at <= now()) judged[q.id] = true
+        _judged = judged
+        console.log("[BossFight] Back in the Warden's fight at stage", stage)
+    }
+
     // ---- in a session ----
     function _publish() {
         if (!session || !session.connected || !session.isHost) return
