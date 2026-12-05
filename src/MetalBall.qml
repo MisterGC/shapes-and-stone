@@ -220,10 +220,10 @@ PhysicsItem {
         let entity = other.getBody().target
         if (!entity) return
         if (back) {
-            if (entity.objectName === "enemy") hitEnemy(entity)
+            if (entity.isEnemy === true) hitEnemy(entity)
             return
         }
-        if (!entity.takeDamage || entity.objectName === "enemy") return
+        if (!entity.takeDamage || entity.isEnemy === true) return
 
         // Any raised shield facing it bounces it: perfect along the way
         // the knight faces, plain off the shield
