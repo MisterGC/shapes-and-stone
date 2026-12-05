@@ -10333,9 +10333,11 @@ ClayWorld2d {
     }
     // The scene's state for the dojo's reload: every part's, the world's
     // with only the entities the game makes again - the knight and the
-    // enemies -, so no other entity takes a place kept for one of them
-    // (a game-side workaround: Clayground's world keeps an entity by its
-    // objectName, which the game's critters, shots and travellers share)
+    // enemies -, so no other entity takes a place kept for one of them.
+    // A game-side workaround: Clayground's world keeps an entity by its
+    // objectName, which the game's critters, shots and travellers share;
+    // it waits on MisterGC/clayground#657, a world told which entities it
+    // keeps, and goes once that is in
     function viewState() {
         let s = Clayground.captureState()
         let w = s[stateName]
