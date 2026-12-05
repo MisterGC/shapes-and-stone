@@ -126,10 +126,10 @@ PhysicsItem {
         let entity = other.getBody().target
         if (!entity) return
         if (back) {
-            if (entity.objectName === "enemy") hitEnemy(entity)
+            if (entity.isEnemy === true) hitEnemy(entity)
             return
         }
-        if (!entity.takeDamage || entity.objectName === "enemy") return
+        if (!entity.takeDamage || entity.isEnemy === true) return
 
         // The shield stops it whole; raised just before, it sends it back
         let shield = entity.shieldShot ? entity.shieldShot(xWu, yWu, widthWu, dirX, dirY, perfectFrames) : ""

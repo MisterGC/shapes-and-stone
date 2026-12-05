@@ -462,8 +462,7 @@ Item {
     // dm (null or left out for the game's own)
     function start(seed, position, knights, dm) {
         runSeed = seed
-        net.setSessionProperty("run", {seed: seed, level: 0, pos: position, next: position,
-                                       knights: knights, dm: dm || null})
+        net.setSessionProperty("run", runOf(seed, 0, position, position, knights, dm))
         started(seed, 0, position, position, knights, dm || null)
     }
 
@@ -475,8 +474,16 @@ Item {
         if (!net.isHost) return
         runSeed = seed
         lastStates = ({})
-        net.setSessionProperty("run", {seed: seed, level: 0, pos: position, next: position,
-                                       knights: knights, dm: dm || null})
+        net.setSessionProperty("run", runOf(seed, 0, position, position, knights, dm))
+    }
+
+    // The run as the session property "run" has it: its seed, the level
+    // played, the danger's positions it is played at (pos, next), the
+    // knights it was built for and a dungeon's overrides (dm, null for the
+    // game's own). A reload of the game in the dojo keeps it too (issue
+    // #385)
+    function runOf(seed, level, position, next, knights, dm) {
+        return {seed: seed, level: level, pos: position, next: next, knights: knights, dm: dm || null}
     }
 
     // The name goes to the host, which sets it for every node; the host's
@@ -783,9 +790,8 @@ Item {
     // how many knights and with which overrides (dm), and every node that
     // joins later which one is played
     function announceLevel(levelIndex, position, next, knights, dm) {
-        net.setSessionProperty("run", {seed: net.sessionProperties.run.seed,
-                                       level: levelIndex, pos: position, next: next,
-                                       knights: knights, dm: dm || null})
+        net.setSessionProperty("run", runOf(net.sessionProperties.run.seed, levelIndex, position, next,
+                                            knights, dm))
     }
 
     Component { id: remotePlayerComponent; RemotePlayer {} }

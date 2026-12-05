@@ -6,7 +6,11 @@ import Clayground.Network
 
 PhysicsItem {
     id: enemy
+    // Its own name, "enemy-<n>", Game gives it as it makes it: the 2D
+    // world keeps a named entity's place and speed across a reload (issue
+    // #385). What it is, the knight's blows and the shots ask isEnemy
     objectName: "enemy"
+    readonly property bool isEnemy: true
 
     property var gameWorld: null
 

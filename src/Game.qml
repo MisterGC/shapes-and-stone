@@ -1272,12 +1272,7 @@ ClayWorld2d {
         // The host's run, from its start or, on a node that joins late,
         // at the level the host plays
         onStarted: (seed, level, position, next, knights, dm) => {
-            masterSeed = seed
-            world.levelIndex = level
-            world.levelType = levelTypeOf(level)
-            master = world.levelType === "dungeon" ? dm || null : null
-            _setDanger(position, next)
-            _setKnights(knights)
+            world._takeRun(session.runOf(seed, level, position, next, knights, dm))
             screen = "game"
         }
         onLevelChanged: (newIndex, position, next, knights, dm) =>
@@ -1600,6 +1595,22 @@ ClayWorld2d {
     property int levelIndex: 0
     property string levelType: "dungeon"  // "dungeon" or "village"
     property var rng: null
+    // The run played now as the session's host describes it (Session
+    // .runOf): its seed, the level, the danger's positions, the knights
+    // the level was built for and the dungeon master's overrides
+    function runNow() {
+        return session.runOf(masterSeed, levelIndex, dangerPosition, nextPosition, partyKnights, master)
+    }
+    // The run run describes is the one played: a joiner takes the host's
+    // so, and a reload in the dojo the one it kept (issue #385)
+    function _takeRun(run) {
+        masterSeed = run.seed
+        levelIndex = run.level
+        levelType = levelTypeOf(run.level)
+        master = levelType === "dungeon" ? run.dm || null : null
+        _setDanger(run.pos, run.next)
+        _setKnights(run.knights)
+    }
     // How deep the run got: the dungeons behind the knight, 0 for the first
     readonly property int depth: depthOf(levelIndex)
     // Two levels make one depth: the dungeon at depth d is level 2d, the
@@ -4172,15 +4183,36 @@ ClayWorld2d {
     // overrides, the dungeon master's
     // True while _enterLevel builds the next level
     property bool _building: false
+    // What the knight carries from one level to the next: its HP, mana,
+    // gold, pouch, potions, draughts, creel, momentum, the smith's levels
+    // and its special; a fresh knight's without one. A reload in the dojo
+    // keeps it too (issue #385)
+    function knightCarries() {
+        return player ? { hp: player.hp, mana: player.mana, gold: player.gold, pouch: player.pouch,
+                          potions: player.potions, draughts: player.draughts, creel: player.creel,
+                          momentum: player.momentum, levels: smithLevels(player), special: player.special }
+                      : { hp: Balance.knight.hp, mana: Balance.knight.mana, gold: 0, pouch: [],
+                          potions: 0, draughts: 0, creel: [], momentum: 0, levels: smithLevels(null),
+                          special: Balance.specials.order[0] }
+    }
+    // The knight carries what carried says, as knightCarries() has it
+    function _giveKnight(carried) {
+        if (!player) return
+        for (let line of smithLines) player[line + "Level"] = carried.levels[line]
+        player.hp = carried.hp
+        player.mana = carried.mana
+        player.gold = carried.gold
+        player.pouch = carried.pouch
+        player.potions = carried.potions
+        player.draughts = carried.draughts
+        player.creel = carried.creel
+        player.momentum = carried.momentum
+        player.special = carried.special
+    }
     function _enterLevel(newIndex, d) {
         _building = true
         d = d || _dangerFor(newIndex)
-        let carried = player ? { hp: player.hp, mana: player.mana, gold: player.gold, pouch: player.pouch,
-                                 potions: player.potions, draughts: player.draughts, creel: player.creel,
-                                 momentum: player.momentum, levels: smithLevels(player), special: player.special }
-                             : { hp: Balance.knight.hp, mana: Balance.knight.mana, gold: 0, pouch: [],
-                                 potions: 0, draughts: 0, creel: [], momentum: 0, levels: smithLevels(null),
-                                 special: Balance.specials.order[0] }
+        let carried = knightCarries()
         console.log("[Game] Level", newIndex, "carrying HP:", carried.hp, "mana:", carried.mana,
                     "gold:", carried.gold, "gems:", carried.pouch.length, "potions:", carried.potions, "draughts:", carried.draughts,
                     "smith:", JSON.stringify(carried.levels))
@@ -4194,18 +4226,7 @@ ClayWorld2d {
             generateVillage()
         else
             generateDungeon()
-        if (player) {
-            for (let line of smithLines) player[line + "Level"] = carried.levels[line]
-            player.hp = carried.hp
-            player.mana = carried.mana
-            player.gold = carried.gold
-            player.pouch = carried.pouch
-            player.potions = carried.potions
-            player.draughts = carried.draughts
-            player.creel = carried.creel
-            player.momentum = carried.momentum
-            player.special = carried.special
-        }
+        _giveKnight(carried)
         // A knight still down when the party reaches the camp rises there
         if (session.connected && levelType === "village") _rise("camp")
         _building = false
@@ -7075,6 +7096,9 @@ ClayWorld2d {
         return n
     }
 
+    // The enemies made in this scene so far: each is named after its
+    // count, "enemy-<n>", unless props names it
+    property int _enemySerial: 0
     // An enemy item from what it is (props: where it stands, its stats,
     // tier and type); objectId is its replicated object in a session
     function _makeEnemy(props, objectId) {
@@ -7082,6 +7106,7 @@ ClayWorld2d {
         if (objectId !== "" && _enemyById[objectId]) return _enemyById[objectId]
         let remote = objectId !== "" && !session.isHost
         let enemy = enemyComponent.createObject(world.room, Object.assign({}, props, {
+            objectName: props.objectName || "enemy-" + (++_enemySerial),
             roomIndex: _spawnRoom(props),
             objectId: objectId,
             network: objectId !== "" ? session.network : null,
@@ -7598,6 +7623,10 @@ ClayWorld2d {
                 if (session.isHost) session.despawnEnemy(e.objectId)
                 continue
             }
+            // Its name goes at once, its item at the end of the turn: a
+            // reload's state put back in this turn is for the enemy that
+            // takes the name next (issue #385)
+            e.objectName = ""
             try { e.destroy() } catch(err) {}
         }
         enemies = enemies.filter(e => e && !e.destroyed && e.remote && session.connected)
@@ -7638,8 +7667,9 @@ ClayWorld2d {
         deepTravellerSounds = []
         deepRoomActive = false
 
-        // Destroy player
+        // Destroy player, its name at once as an enemy's
         if (player) {
+            player.objectName = ""
             try { player.destroy() } catch(err) {}
             player = null
         }
@@ -10189,14 +10219,19 @@ ClayWorld2d {
     }
 
     // --- Seeded PRNG (mulberry32) ---
+    // Its position can be read, rand.position(), and createRng(position)
+    // goes on from there with the same numbers: a reload in the dojo keeps
+    // the run's numbers going (issue #385)
     function createRng(seed) {
         let s = seed | 0
-        return function() {
+        let rand = function() {
             s = (s + 0x6D2B79F5) | 0
             var t = Math.imul(s ^ (s >>> 15), 1 | s)
             t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296
         }
+        rand.position = () => s
+        return rand
     }
 
     function deriveSeed(master, index) {
