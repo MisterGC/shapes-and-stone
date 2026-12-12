@@ -137,7 +137,7 @@ PhysicsItem {
     function _metEnemy(other) {
         if (destroyed) return
         let enemy = other.getBody().target
-        if (!enemy || enemy.objectName !== "enemy" || enemy.destroyed !== false) return
+        if (!enemy || enemy.isEnemy !== true || enemy.destroyed !== false) return
         let dealt = 0
         if (own && enemy.takeBolt) dealt = enemy.takeBolt(damage, centreX - dirX, centreY - dirY)
         end("enemy", enemy, dealt)

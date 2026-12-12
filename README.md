@@ -176,8 +176,9 @@ The other benches run by hand, each with the command in its section below:
   live loader (`-DCLAYGROUND_WITH_TOOLS=ON`): `sameworld`, `revive`,
   `goagain`, `recordparty`, `dangerparty`, `breakparty`, `spikeparty`,
   `slitparty`, `doorparty`, `bossparty`, `secretparty`, `veinparty`, `holeparty`,
-  `talkparty`, `masterparty`, `padknight`, `netbench` and the fight bench
-  (`run_fightbench.py`, `run_reload.py`); `--mode cloud` needs the internet.
+  `talkparty`, `masterparty`, `padknight`, `netbench`, the fight bench
+  (`run_fightbench.py`, `run_reload.py`) and the fight reload bench
+  (`run_fightreload.py`); `--mode cloud` needs the internet.
 - `deck`, through `clayrender` in a graphics session.
 - `browserpad`, the browser game in Chromium through Playwright, and
   `firefoxpad`, the same in Firefox.
@@ -2936,8 +2937,10 @@ growls once as it does, the song's state is its duel part from then to
 its fall, and it falls while the knight stands, the pilot with held
 blocks and ripostes alone - no perfect block, no parry. The seven rooms
 are the dojo's scenarios `flow`, `duel`, `guardianduel`, `spitterduel`,
-`ballduel`, `watchduel` and `boss` too: a reload lands in them, and an
-edit of `Balance.pacing` changes who stands there.
+`ballduel`, `watchduel` and `boss` too: a reload into one lands in it,
+and an edit of `Balance.pacing` changes who stands there once a reload
+asked for with `fresh` starts the room again; a plain reload keeps the
+fight you were in (see *A fight survives a reload* below).
 
 **The person pilot** (issue #315). The other pilots play frame-perfectly or mash, so a fight can pass the
 bench and still be too hard for a person: until issue #315 the Warden at
@@ -3090,6 +3093,75 @@ away:
 
 ```
 python3 tests/fightbench/run_reload.py
+```
+
+**A fight survives a reload** (issue #385). When the dojo reloads the game
+on a save of its code, the game comes back in the run it was in instead
+of at the start of its scenario: the same dungeon and room, the knight
+where it stood with what it carries - HP, mana, gold, gems, potions,
+draughts, the smith's upgrades, its special - and its record of the
+level, every enemy still standing where it stood, moving as it moved,
+with its kind, its HP, a lead's stance and whether a watching lead was
+woken, and the Warden's fight at its stage with its phase, adds and
+zones. The level's random numbers go on from where they were, so the
+next dungeon is the same with or without the reload in between. What
+changed in the code shows at once: shorten the hit flash of an enemy
+(`hitFlashAnimation` in `src/Enemy.qml`), save, and the next blow in the
+same fight flashes the new length.
+
+To see it by hand, start the dojo (`build/bin/claydojo --sbx
+src/Game.qml`), land in a fight - start a run from the title, or write
+`{"action": "reload", "scenario": "watchduel", "rearm": true, "fresh":
+true}` to `src/.clay/inspect/request.json` - hit an enemy, change the
+`duration` of the enemy's `hitFlashAnimation` and save: the knight, the
+enemies and their HP are as they were, and the next hit flashes the new
+length.
+
+What the game keeps is the run as the co-op session describes it to a
+joiner (`Session.runOf`: the seed, the level, the danger's positions,
+the knights it was built for and the dungeon master's overrides), which
+room of the level it is in (the fight room and who stands in it, the
+deep room, the features showcase), the knight, each enemy as it
+describes itself (`Enemy.describe`: what it spawned with and what the
+host sends every screen), the Warden's fight (`BossFight.keep`) and the
+positions of the level's random numbers (`createRng`'s `position()`).
+It is the game's part of Clayground's scene state (`SceneState`): after
+the reload the game builds the level and the room again from the seed,
+makes the knight and the enemies again under their names - each enemy
+is `enemy-<n>`, and the game asks `isEnemy`, not the name, what an
+entity is - and Clayground's 2D world then puts each of them back where
+it stood, at its speed. The world keeps an entity by its name, which the
+game's critters, shots and travellers share, so the game hands the world
+only the knight and the enemies (`Game.viewState`, a game-side
+workaround that waits on clayground#657, a world told which entities it
+keeps). It
+needs Clayground at `79ce62b` (clayground#648) or later, the
+submodule's commit.
+
+Not kept: an attack under way - an enemy winding up or lunging goes for
+the knight anew, a lead's opening or string ends -, the knight's swing,
+shield and dash, gold on the floor, shots and balls in flight, critters
+and travellers (back where the level puts them), and what was changed in
+the level itself - things broken, doors and secret rooms opened, veins
+split, plates sprung, holes woken - which stand as the level is built.
+A value the table gives an enemy as it spawns, its HP or its attack,
+stays the fight's; a value read on every blow takes an edit at once. A
+reload asked for with `fresh` starts the scenario from its beginning,
+and one asked into another scenario than the one played lands in that
+one. In a co-op session nothing is kept: the session ends with the
+scene.
+
+The fight reload bench shows it in the `watchduel` and the `boss`
+scenario, with the game paused and stepped by exact frames through the
+live loader: after a reload in the middle of the fight the dungeon, the
+room, the knight's place, HP and gold and every living enemy's kind,
+place and HP are the ones before it, the level's attack rolls go on from
+where they were, the next dungeon (through the camp) is the one of the
+same run without a reload, and a `fresh` reload starts the scenario
+again. It exits with the number of failed checks:
+
+```
+python3 tests/fightreload/run_fightreload.py [--only watchduel|boss]
 ```
 
 The downloads under PLAY are built by `.github/workflows/package.yml`: by
