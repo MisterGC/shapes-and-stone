@@ -614,7 +614,7 @@ PhysicsItem {
 
             onBeginContact: (other) => {
                 let entity = other.getBody().target
-                if (entity && entity.objectName === "enemy") {
+                if (entity && entity.isEnemy === true) {
                     enemiesInRange.add(entity)
                 }
             }

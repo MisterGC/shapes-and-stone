@@ -33,6 +33,9 @@ Item {
     // The dojo's scenario menu reaches the game through the bench
     function scenarios() { return game.scenarios() }
     function applyScenario(name, danger) { game.applyScenario(name, danger) }
+    // and its reload keeps the fight as the game's own does (issue #385)
+    function viewState() { return game.viewState() }
+    function applyViewState(s) { game.applyViewState(s) }
 
     // ---- driver API ----
     property int seed: 0
